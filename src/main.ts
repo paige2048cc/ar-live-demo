@@ -3,10 +3,13 @@ import { CameraError, startCamera, stopCamera, toCameraError } from './camera.ts
 import { createCameraLayout, type AppState } from './layout.ts';
 import { SceneRenderer } from './render.ts';
 import { ViewPresenter } from './views.ts';
+import { FaceHud } from './hud.ts';
+import { createVisionPipeline, VisionError, type VisionPipeline } from './vision.ts';
 
 const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('Application container is missing.');
 const ui = createCameraLayout(root);
+const hud = new FaceHud(ui.hud);
 // Keep the full camera input attached for Safari; only the canvas is visible.
 const video = document.createElement('video');
 video.className = 'source-video';
@@ -19,6 +22,7 @@ let stream: MediaStream | null = null;
 let pending: AbortController | null = null;
 let renderer: SceneRenderer | null = null;
 let presenter: ViewPresenter | null = null;
+let vision: VisionPipeline | null = null;
 let animationFrame: number | null = null;
 let lastVideoTime = -1;
 
@@ -41,6 +45,9 @@ function stop(): void {
   lastVideoTime = -1;
   renderer?.clear();
   presenter?.clear();
+  vision?.close();
+  vision = null;
+  hud.reset();
 }
 
 function fail(error: unknown): void {
@@ -48,17 +55,20 @@ function fail(error: unknown): void {
   setState('error', error instanceof Error ? error.message : 'The preview could not be displayed. Try again.');
 }
 
-function tick(): void {
+function tick(timestampMs: number): void {
   animationFrame = null;
   if (document.hidden || state !== 'running') return;
   try {
-    // One scene per decoded frame. M2 adds detection here, using the full video.
+    // Detect once on the full original video, then share that result downstream.
     if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0 &&
       video.currentTime !== lastVideoTime) {
       lastVideoTime = video.currentTime;
-      if (renderer && presenter) {
-        renderer.draw(video);
+      if (renderer && presenter && vision) {
+        const perception = vision.detect(video, timestampMs);
+        renderer.draw(video, perception, ui.landmarks.checked);
         presenter.present(renderer.canvas);
+        ui.setTracking(perception);
+        if (ui.debug.checked) hud.update(perception);
       }
     }
     animationFrame = requestAnimationFrame(tick);
@@ -80,19 +90,24 @@ async function start(): Promise<void> {
     const opened = await startCamera(video, attempt.signal);
     if (attempt.signal.aborted) { stopCamera(video, opened); return; }
     stream = opened;
-    renderer ??= new SceneRenderer();
-    presenter ??= new ViewPresenter([{ canvas: ui.canvas, mirrored: true }]);
     for (const track of stream.getVideoTracks()) {
       track.addEventListener('ended', () => {
         if (stream === opened) fail(new CameraError('interrupted'));
       }, { once: true });
     }
+    const initialized = await createVisionPipeline(attempt.signal, (message) => {
+      if (!attempt.signal.aborted) ui.setProgress(message);
+    });
+    if (attempt.signal.aborted) { initialized.close(); return; }
+    vision = initialized;
+    renderer ??= new SceneRenderer();
+    presenter ??= new ViewPresenter([{ canvas: ui.canvas, mirrored: true }]);
     lastVideoTime = -1;
     pending = null;
     setState(document.hidden ? 'paused' : 'running');
     resumeLoop();
   } catch (error) {
-    if (!attempt.signal.aborted) fail(toCameraError(error));
+    if (!attempt.signal.aborted) fail(error instanceof VisionError ? error : toCameraError(error));
   }
 }
 

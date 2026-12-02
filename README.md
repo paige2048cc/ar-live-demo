@@ -1,6 +1,6 @@
 # AR 直播互动 Demo
 
-面试作品技术骨架。Vite + 原生 TypeScript（strict），仅使用精确锁定的 `@mediapipe/tasks-vision`；按 M0–M5 逐项验收，每项独立提交。当前实现至 M1 摄像头与裁切预览，不加载或运行模型、不实现玩法和特效。页面标题、权限说明、状态与错误提示全部使用英文（用户在 M1 前确认）。
+面试作品技术骨架。Vite + 原生 TypeScript（strict），仅使用精确锁定的 `@mediapipe/tasks-vision`；按 M0–M5 逐项验收，每项独立提交。当前实现至 M2 人脸感知、关键点与表情调试面板；手部模型留到 M3，不实现玩法和特效。页面标题、权限说明、状态与错误提示全部使用英文（用户在 M1 前确认）。
 
 ## 本地运行
 
@@ -40,7 +40,7 @@ npm test
 | 界面 | `views.ts`、`hud.ts`、`layout.ts` | 复制画布到视图；CSS 镜像；独立 DOM 文本与控件 |
 | 编排与共享 | `main.ts`、`config.ts`、`crop.ts`、`events.ts` | 生命周期、配置、裁切坐标换算、事件总线 |
 
-M1 已接入摄像头、裁切、渲染、视图与基础开始/加载/错误状态。`vision.ts`、`hud.ts`、`events.ts` 保持占位；`layout.ts` 当前仅提供单个相机预览，M5 再加入双视图与直播间外壳。
+M2 已接入 `vision.ts` 人脸感知与 `hud.ts` DOM 调试面板；`events.ts` 继续占位。`layout.ts` 当前仅提供单个相机预览，M5 再加入双视图与直播间外壳。
 
 `SceneRenderer` 持有一张不插入 DOM 的 HTMLCanvasElement 作为离屏画布，兼容 Safari；输出固定为 540×960，源裁切区域由实际 `videoWidth` / `videoHeight` 计算，保留小数以避免比例偏差。`ViewPresenter` 只复制画布，镜像仅由 `.is-mirrored { transform: scaleX(-1) }` 实现。所有文字都在独立 DOM 层。
 
@@ -63,8 +63,8 @@ npm run verify:deployment -- https://你的生产域名
 ## 验收节奏
 
 - M0：项目、资源、GitHub、Vercel 空页面；已通过。
-- M1：点击开始、摄像头、9:16 中心裁切、离屏输出、镜像和权限拒绝提示；待用户实机验收。
-- M2：人脸关键点、表情系数、人脸耗时。
+- M1：点击开始、摄像头、9:16 中心裁切、离屏输出、镜像和权限拒绝提示；已通过。
+- M2：人脸关键点、表情系数、人脸耗时；待用户实机验收。
 - M3：手部关键点、左右手、完整调试指标。
 - M4：完整错误状态、部署与真实电脑/手机帧率记录。
 - M5：电脑双视图、手机直播间外壳、礼物占位与事件总线。
@@ -82,3 +82,26 @@ npm run verify:deployment -- https://你的生产域名
 - 切走页面再返回，预览继续；`Stop camera` 后摄像头占用释放，可重新开始。
 - 拒绝权限时，显示 `Camera access was denied…` 与 `Try again`，可在浏览器设置恢复权限后重试。
 - 无真实手机自动化环境；真实手机摄像头与 iOS 系统权限表现由用户验收，不能用桌面窄视口检查代替。
+
+
+## M2 感知与验收
+
+- `vision.ts` 是唯一模型入口。用户点击开始并接通摄像头后，才动态载入 Tasks Vision、解析 `/mediapipe/wasm` 并下载同源人脸模型。状态区显示加载阶段文字。
+- 已依照安装包 `vision.d.ts` 配置 `runningMode: VIDEO`、`numFaces: 1`、`outputFaceBlendshapes: true`、`outputFacialTransformationMatrixes: true`。先尝试 GPU，初始化失败自动尝试 CPU，界面显示成功创建实例所用的 delegate。此标签表示模型配置的 delegate；MediaPipe 内部个别子图仍可能在 CPU 上执行。
+- 每个新视频帧输出 `PerceptionResult`：原始关键点、按名称索引的表情系数、头部矩阵、手部占位、各模型耗时、delegate、人脸/手数与 hasFace。M2 的手部数组为空、手部耗时和 delegate 为 null，代表尚未启用手部模型。
+- 同步检测接收完整原始 video；时间戳以毫秒计，保证严格递增（至少增加 1 ms，兼容较粗的计时精度）。重复解码帧与后台页面不检测。取消加载后，晚到的实例会关闭；初始化串行化，避免快速取消重试导致 wasm 加载器重叠。
+- `Show landmarks` 只控制绘制，不暂停或重复模型计算。全部关键点经 `normalizedToCropPixel` 后绘制到共享非镜像离屏画布。裁切外关键点保留在感知结果中。
+- `Debug panel` 可关闭 DOM 面板。显示单帧人脸推理耗时、实际配置 delegate、人脸数量与六组表情值；mouthSmile 为左右系数平均值。面板最多每秒更新十次；无脸时清空表情值，并在预览 DOM 层提示 `No face detected`。
+- 已完成 15 项自动检查，包括 GPU→CPU 回退、取消加载释放实例、模型缺失提示、严格递增时间戳、完整坐标保留、裁切后绘制、多视图共享结果、后台暂停恢复。
+- 桌面 Chrome 的真实摄像头已完成 GPU 初始化与无脸状态检查，单帧推理观察值约 6–16 ms（非 M4 正式帧率测量）。另使用 [MediaPipe 官方静态人像](https://storage.googleapis.com/mediapipe-assets/portrait.jpg) 验证 478 个关键点贴合、表情输出与 4×4 矩阵。临时样本和验证页面未提交、未部署。
+
+验收步骤：
+
+1. 电脑或手机打开生产 HTTPS 链接，点击 `Start camera`，允许权限并等待人脸模型加载。
+2. 正对镜头：应看到关键点贴合眼睛、鼻子和嘴，`Faces` 为 1，面板有 `Face time`（ms），预览下方显示 `Face · GPU` 或回退后的 `Face · CPU`。
+3. 闭嘴再张嘴：`jawOpen` 应明显升高；微笑、眨眼时对应系数应变化。
+4. 移动头部靠近裁切边缘：画内点继续贴合，画外点不绘制；不应出现横向镜像错位。
+5. 分别关闭 `Show landmarks` 和 `Debug panel`：视频继续运行，文字不被镜像。
+6. 离开镜头：显示无脸提示、`Faces` 为 0、表情值清空；回来后恢复。切后台再返回也应继续更新。
+
+真实手机、动态张嘴响应和主观贴合体验仍由用户实机验收；静态样本不能替代这些检查。M2 验收通过后才接入手部模型。
