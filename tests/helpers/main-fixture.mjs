@@ -1,0 +1,59 @@
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
+import ts from 'typescript';
+import { CameraError, toCameraError } from '../../src/camera.ts';
+import { VisionError } from '../../src/vision.ts';
+
+export async function mainFixture(options = {}) {
+  const video = Object.assign(new EventTarget(), { readyState: 2, videoWidth: 1280, videoHeight: 720,
+    currentTime: 0, setAttribute() {}, play: async () => { if (options.resumeError) throw options.resumeError; } });
+  const document = Object.assign(new EventTarget(), { hidden: false,
+    querySelector: () => ({ append() {} }), createElement: () => video });
+  const window = new EventTarget(), frames = new Map();
+  const counts = { starts: 0, stops: 0, draws: 0, copies: 0, detects: 0, closed: 0, warnings: 0, resets: 0, updates: 0 };
+  const start = new EventTarget(), stop = new EventTarget(); start.focus = () => {};
+  const ui = { start, stop, canvas: {}, hud: {}, landmarks: { checked: true }, debug: { checked: true },
+    setState(state, message = '') { this.state = state; this.message = message; }, setProgress() {}, setTracking() {} };
+  const track = new EventTarget(), stream = { getVideoTracks: () => [track] };
+  const pipeline = { detect(input) {
+    if (input !== video) throw new Error('Model did not receive the full original video.');
+    if (options.detectError) throw options.detectError;
+    counts.detects++; return {};
+  }, close() { counts.closed++; if (options.closeError) throw new Error('Task close failed'); } };
+  let id = 0;
+  const context = vm.createContext({ document, window, AbortController, Error,
+    console: { warn() { counts.warnings++; } },
+    requestAnimationFrame(callback) { frames.set(++id, callback); return id; },
+    cancelAnimationFrame(key) { frames.delete(key); } });
+  const mock = exports => new vm.SyntheticModule(Object.keys(exports), function () {
+    for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
+  }, { context });
+  const modules = {
+    './style.css': mock({}), './config.ts': mock({ FRAME_STALL_TIMEOUT_MS: 10000 }),
+    './camera.ts': mock({ CameraError, toCameraError, getCameraAvailabilityError: () => options.unavailable ?? null,
+      startCamera: async () => { counts.starts++; if (options.cameraError) throw options.cameraError; return stream; },
+      stopCamera() { counts.stops++; } }),
+    './layout.ts': mock({ createCameraLayout: () => ui }),
+    './render.ts': mock({ SceneRenderer: class { canvas = {}; draw() { counts.draws++; }
+      clear() { if (options.clearError) throw new Error('Canvas lost'); } } }),
+    './views.ts': mock({ ViewPresenter: class { present() { counts.copies++; } clear() {} } }),
+    './hud.ts': mock({ DebugHud: class { update() { counts.updates++; } reset() { counts.resets++; } pause() {} } }),
+    './vision.ts': mock({ VisionError, createVisionPipeline: async () => {
+      if (options.initError) throw options.initError;
+      return options.initPromise ?? pipeline;
+    } }),
+  };
+  const source = await readFile(new URL('../../src/main.ts', import.meta.url), 'utf8');
+  const entry = new vm.SourceTextModule(ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText, { context });
+  await entry.link(name => modules[name]); await entry.evaluate();
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  return { ui, video, document, window, frames, counts, track, pipeline, settle,
+    async start() { start.dispatchEvent(new Event('click')); await settle(); },
+    stop() { stop.dispatchEvent(new Event('click')); },
+    advance(timestamp) { const [key, callback] = frames.entries().next().value; frames.delete(key); callback(timestamp); },
+    hide() { document.hidden = true; document.dispatchEvent(new Event('visibilitychange')); },
+    async show() { document.hidden = false; document.dispatchEvent(new Event('visibilitychange')); await settle(); },
+  };
+}

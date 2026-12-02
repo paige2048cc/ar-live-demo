@@ -46,10 +46,14 @@ if (mode === 'copy') {
   for (const [file, sha256] of expected) {
     let bytes;
     if (base) {
-      const response = await fetch(new URL(`/${file}`, base), { signal: AbortSignal.timeout(60000) });
+      const version = file.startsWith('models/') ? sha256 : installed.version;
+      const response = await fetch(new URL(`/${file}?v=${version}`, base), { signal: AbortSignal.timeout(60000) });
       if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
       if (file.endsWith('.wasm') && !response.headers.get('content-type')?.includes('application/wasm')) {
         throw new Error(`${file}: wasm Content-Type 不正确`);
+      }
+      if (!response.headers.get('cache-control')?.includes('immutable')) {
+        throw new Error(`${file}: versioned resource cache headers are missing`);
       }
       bytes = Buffer.from(await response.arrayBuffer());
     } else {

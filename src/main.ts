@@ -1,5 +1,6 @@
 import './style.css';
-import { CameraError, startCamera, stopCamera, toCameraError } from './camera.ts';
+import { CameraError, getCameraAvailabilityError, startCamera, stopCamera, toCameraError } from './camera.ts';
+import { FRAME_STALL_TIMEOUT_MS } from './config.ts';
 import { createCameraLayout, type AppState } from './layout.ts';
 import { SceneRenderer } from './render.ts';
 import { ViewPresenter } from './views.ts';
@@ -25,6 +26,7 @@ let presenter: ViewPresenter | null = null;
 let vision: VisionPipeline | null = null;
 let animationFrame: number | null = null;
 let lastVideoTime = -1;
+let lastFrameAt: number | null = null;
 
 function setState(next: AppState, message = ''): void {
   state = next;
@@ -40,14 +42,16 @@ function stop(): void {
   pending?.abort();
   pending = null;
   pauseLoop();
-  stopCamera(video, stream);
+  const activeStream = stream;
+  const activeVision = vision;
   stream = null;
-  lastVideoTime = -1;
-  renderer?.clear();
-  presenter?.clear();
-  vision?.close();
   vision = null;
-  hud.reset();
+  lastVideoTime = -1;
+  lastFrameAt = null;
+  for (const cleanup of [() => stopCamera(video, activeStream), () => activeVision?.close(),
+    () => renderer?.clear(), () => presenter?.clear(), () => hud.reset()]) {
+    try { cleanup(); } catch (error) { console.warn('Preview cleanup failed.', error); }
+  }
 }
 
 function fail(error: unknown): void {
@@ -59,10 +63,12 @@ function tick(timestampMs: number): void {
   animationFrame = null;
   if (document.hidden || state !== 'running') return;
   try {
+    lastFrameAt ??= timestampMs;
     // Detect once on the full original video, then share that result downstream.
     if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0 &&
-      video.currentTime !== lastVideoTime) {
+      Number.isFinite(video.currentTime) && video.currentTime !== lastVideoTime) {
       lastVideoTime = video.currentTime;
+      lastFrameAt = timestampMs;
       if (renderer && presenter && vision) {
         const perception = vision.detect(video, timestampMs);
         renderer.draw(video, perception, ui.landmarks.checked);
@@ -71,6 +77,7 @@ function tick(timestampMs: number): void {
         hud.update(perception, ui.debug.checked);
       }
     }
+    if (timestampMs - lastFrameAt >= FRAME_STALL_TIMEOUT_MS) throw new CameraError('stalled');
     animationFrame = requestAnimationFrame(tick);
   } catch (error) { fail(error); }
 }
@@ -107,7 +114,8 @@ async function start(): Promise<void> {
     setState(document.hidden ? 'paused' : 'running');
     resumeLoop();
   } catch (error) {
-    if (!attempt.signal.aborted) fail(error instanceof VisionError ? error : toCameraError(error));
+    if (!attempt.signal.aborted) fail(error instanceof CameraError || error instanceof VisionError ? error :
+      new Error('The preview could not start. Reload this page or try another browser.'));
   }
 }
 
@@ -122,6 +130,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     pauseLoop();
     hud.pause();
+    lastFrameAt = null;
     if (state === 'running') setState('paused');
     return;
   }
@@ -137,6 +146,10 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+video.addEventListener('error', () => { if (stream) fail(new CameraError('interrupted')); });
+
 // Also covers back/forward cache: return to an explicit Start action.
 window.addEventListener('pagehide', () => { stop(); setState('idle'); });
 if (import.meta.hot) import.meta.hot.dispose(stop);
+const availabilityError = getCameraAvailabilityError();
+if (availabilityError) setState('error', availabilityError.message);

@@ -1,0 +1,489 @@
+{
+  "milestone": "M4",
+  "url": "https://ar-live-demo.vercel.app",
+  "desktop": {
+    "device": "MacBook Air",
+    "model_identifier": "Mac17,3",
+    "chip": "Apple M5",
+    "memory": "24 GB",
+    "os": "macOS 26.6.2",
+    "browser": "Chrome 158.0.8127.91",
+    "measurement": {
+      "method": "31 rendered HUD samples at nominal one-second intervals, following at least 10 seconds of warmup",
+      "summary": {
+        "elapsed_seconds": 36.369,
+        "samples": 31,
+        "fps": {
+          "min": 36,
+          "max": 55,
+          "mean": 42.096774193548384
+        },
+        "face_ms": {
+          "min": 6.2,
+          "max": 13,
+          "mean": 8.77741935483871
+        },
+        "hand_ms": {
+          "min": 5.7,
+          "max": 19.9,
+          "mean": 14.403225806451609
+        },
+        "face_count": {
+          "min": 1,
+          "max": 1,
+          "mean": 1
+        },
+        "hand_count": {
+          "min": 0,
+          "max": 1,
+          "mean": 0.03225806451612903
+        },
+        "camera": "1280 × 720",
+        "crop": "405 × 720",
+        "delegate": "Face GPU · Hand GPU"
+      },
+      "raw": [
+        {
+          "at": "2026-12-02T15:41:47.834Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.2 ms",
+          "fps": "38.0",
+          "handCount": "0",
+          "handTime": "18.1 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:41:49.068Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "10.5 ms",
+          "fps": "37.0",
+          "handCount": "0",
+          "handTime": "18.0 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:41:50.318Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.9 ms",
+          "fps": "39.0",
+          "handCount": "0",
+          "handTime": "16.6 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:41:51.563Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.5 ms",
+          "fps": "38.0",
+          "handCount": "0",
+          "handTime": "19.9 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:41:52.795Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.7 ms",
+          "fps": "36.0",
+          "handCount": "0",
+          "handTime": "18.0 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:41:54.025Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.1 ms",
+          "fps": "38.0",
+          "handCount": "0",
+          "handTime": "16.7 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:41:55.255Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.0 ms",
+          "fps": "38.0",
+          "handCount": "0",
+          "handTime": "18.6 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:41:56.484Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.4 ms",
+          "fps": "37.0",
+          "handCount": "0",
+          "handTime": "17.7 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:41:57.751Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "9.2 ms",
+          "fps": "38.0",
+          "handCount": "0",
+          "handTime": "18.8 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:41:58.970Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "7.5 ms",
+          "fps": "37.0",
+          "handCount": "0",
+          "handTime": "15.8 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:00.229Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.5 ms",
+          "fps": "39.0",
+          "handCount": "0",
+          "handTime": "19.6 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:01.465Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.3 ms",
+          "fps": "37.0",
+          "handCount": "0",
+          "handTime": "18.0 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:02.706Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.4 ms",
+          "fps": "38.0",
+          "handCount": "0",
+          "handTime": "18.5 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:03.931Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "7.4 ms",
+          "fps": "37.0",
+          "handCount": "0",
+          "handTime": "16.5 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:05.183Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.0 ms",
+          "fps": "37.0",
+          "handCount": "0",
+          "handTime": "17.9 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:06.426Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.1 ms",
+          "fps": "37.0",
+          "handCount": "0",
+          "handTime": "18.2 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:07.673Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.2 ms",
+          "fps": "37.0",
+          "handCount": "0",
+          "handTime": "16.8 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:08.837Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.0 ms",
+          "fps": "45.0",
+          "handCount": "0",
+          "handTime": "9.6 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:09.880Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "6.2 ms",
+          "fps": "50.0",
+          "handCount": "0",
+          "handTime": "5.7 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:11.048Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.0 ms",
+          "fps": "55.0",
+          "handCount": "0",
+          "handTime": "8.9 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:12.250Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "9.7 ms",
+          "fps": "46.0",
+          "handCount": "0",
+          "handTime": "9.5 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:13.460Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.0 ms",
+          "fps": "39.0",
+          "handCount": "1",
+          "handTime": "16.4 ms",
+          "handedness": "Right (1.00)"
+        },
+        {
+          "at": "2026-12-02T15:42:14.640Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "10.0 ms",
+          "fps": "55.0",
+          "handCount": "0",
+          "handTime": "8.8 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:15.823Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.9 ms",
+          "fps": "49.0",
+          "handCount": "0",
+          "handTime": "10.8 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:17.029Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "9.1 ms",
+          "fps": "47.0",
+          "handCount": "0",
+          "handTime": "10.4 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:18.221Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "9.2 ms",
+          "fps": "47.0",
+          "handCount": "0",
+          "handTime": "11.2 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:19.401Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "10.4 ms",
+          "fps": "46.0",
+          "handCount": "0",
+          "handTime": "8.9 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:20.620Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "13.0 ms",
+          "fps": "46.0",
+          "handCount": "0",
+          "handTime": "9.9 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:21.812Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.3 ms",
+          "fps": "48.0",
+          "handCount": "0",
+          "handTime": "10.5 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:22.999Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "8.8 ms",
+          "fps": "48.0",
+          "handCount": "0",
+          "handTime": "13.2 ms",
+          "handedness": "None"
+        },
+        {
+          "at": "2026-12-02T15:42:24.203Z",
+          "camera": "1280 × 720",
+          "crop": "405 × 720",
+          "delegate": "Face GPU · Hand GPU",
+          "faceCount": "1",
+          "faceTime": "11.6 ms",
+          "fps": "46.0",
+          "handCount": "0",
+          "handTime": "9.0 ms",
+          "handedness": "None"
+        }
+      ]
+    }
+  },
+  "phone": {
+    "device": "iPhone 13 Pro",
+    "browser": "Safari",
+    "iOS": null,
+    "source": "user-reported physical-device test on 2026-12-03 Asia/Tokyo",
+    "measurement": {
+      "startup_seconds_approx": 30,
+      "fps_observations": [
+        {
+          "second": 10,
+          "fps": 17
+        },
+        {
+          "second": 20,
+          "fps": 17
+        },
+        {
+          "second": 30,
+          "fps": 17
+        }
+      ],
+      "camera": "720 × 1280",
+      "crop": "720 × 1280 (computed from reported input aspect ratio)",
+      "delegates": {
+        "face": "GPU",
+        "hand": "GPU"
+      },
+      "face_ms_range": [
+        17,
+        19
+      ],
+      "hand_ms_range": [
+        34,
+        36
+      ],
+      "visible_stutter": false,
+      "workload": "User raised both hands; exact Faces/Hands counters were not separately reported."
+    }
+  },
+  "status": "M4 implementation and dual-device baseline recorded; iPhone startup retest pending",
+  "validation": {
+    "automated_tests": 36,
+    "build": "passed",
+    "deployment_resource_sha256": "passed",
+    "browser_fault_results": "ar-m4-fault-results.json",
+    "phone_status": "physical-device data received; iOS version not provided"
+  },
+  "baseline_commit": "f3ad6e9f7d8761caaaa554d62f380d84d5240011",
+  "startup_optimization": {
+    "candidate_commit": "36e5b1d",
+    "parallel_model_downloads": true,
+    "serial_model_initialization": true,
+    "browser_cache": "versioned model SHA-256 and SDK-version wasm URLs; public max-age=31536000 immutable",
+    "desktop_startup_validation": {
+      "method": "Click Start camera to Stop camera becoming visible; existing Chrome profile; cache was not cleared",
+      "observations": [
+        {
+          "case": "versioned resources first use in existing desktop profile",
+          "seconds": 7.201
+        },
+        {
+          "case": "page reload with populated browser cache",
+          "seconds": 0.494
+        }
+      ]
+    },
+    "iPhone_startup_after_change": null
+  }
+}
