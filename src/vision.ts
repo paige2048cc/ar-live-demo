@@ -1,5 +1,5 @@
 import type { FaceLandmarker, FaceLandmarkerOptions, HandLandmarker, HandLandmarkerOptions, NormalizedLandmark } from '@mediapipe/tasks-vision';
-import { ASSET_PATHS, VISION_LOAD_TIMEOUT_MS } from './config.ts';
+import { ASSET_PATHS, VISION_LOAD_TIMEOUT_MS, VISION_RESOURCE_VERSION } from './config.ts';
 import type { Size } from './crop.ts';
 
 export type Delegate = 'GPU' | 'CPU';
@@ -140,14 +140,34 @@ export function createVisionPipeline(signal: AbortSignal, progress: ProgressList
 
 async function initialize(signal: AbortSignal, progress: ProgressListener): Promise<VisionPipeline> {
   const resource: { face: FaceLandmarker | null; hand: HandLandmarker | null } = { face: null, hand: null };
+  const downloads = new AbortController();
+  const abortDownloads = (): void => downloads.abort();
+  signal.addEventListener('abort', abortDownloads, { once: true });
   try {
     signal.throwIfAborted();
+    // Start both requests immediately. Handle early rejection while the other file
+    // or SDK is still loading; only model initialization remains serialized.
+    const download = async (path: string, label: string) => {
+      try { return { bytes: await loadModel(path, label, downloads.signal, () => {}) }; }
+      catch (error) { return { error }; }
+    };
+    progress('Downloading face and hand models…');
+    const faceDownload = download(ASSET_PATHS.faceModel, 'face');
+    const handDownload = download(ASSET_PATHS.handModel, 'hand');
     progress('Preparing the vision runtime…');
     const { FaceLandmarker, HandLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
     signal.throwIfAborted();
-    const files = await FilesetResolver.forVisionTasks(ASSET_PATHS.wasm);
+    const resolved = await FilesetResolver.forVisionTasks(ASSET_PATHS.wasm);
+    const versioned = (path: string): string => `${path}${path.includes('?') ? '&' : '?'}v=${VISION_RESOURCE_VERSION}`;
+    const files = { ...resolved,
+      wasmLoaderPath: versioned(resolved.wasmLoaderPath),
+      wasmBinaryPath: versioned(resolved.wasmBinaryPath),
+    };
     signal.throwIfAborted();
-    const modelAssetBuffer = await loadModel(ASSET_PATHS.faceModel, 'face', signal, progress);
+    progress('Loading the face model…');
+    const faceFile = await faceDownload;
+    if ('error' in faceFile) throw faceFile.error;
+    const modelAssetBuffer = faceFile.bytes;
     signal.throwIfAborted();
     const options = (delegate: Delegate): FaceLandmarkerOptions => ({
       baseOptions: { modelAssetBuffer, delegate },
@@ -157,7 +177,10 @@ async function initialize(signal: AbortSignal, progress: ProgressListener): Prom
     const face = await withDelegateFallback('face', (delegate) =>
       FaceLandmarker.createFromOptions(files, options(delegate)), signal, progress);
     resource.face = face.task;
-    const handBuffer = await loadModel(ASSET_PATHS.handModel, 'hand', signal, progress);
+    progress('Loading the hand model…');
+    const handFile = await handDownload;
+    if ('error' in handFile) throw handFile.error;
+    const handBuffer = handFile.bytes;
     const handOptions = (delegate: Delegate): HandLandmarkerOptions => ({
       baseOptions: { modelAssetBuffer: handBuffer, delegate }, runningMode: 'VIDEO', numHands: 2,
     });
@@ -172,6 +195,9 @@ async function initialize(signal: AbortSignal, progress: ProgressListener): Prom
     if (signal.aborted) throw new DOMException('Tracking initialization canceled.', 'AbortError');
     if (error instanceof VisionError) throw error;
     throw new VisionError('Face and hand tracking could not load. Check your connection and reload to retry the local model and WebAssembly files.', error);
+  } finally {
+    signal.removeEventListener('abort', abortDownloads);
+    downloads.abort();
   }
 }
 

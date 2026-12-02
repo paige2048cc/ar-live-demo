@@ -47,16 +47,16 @@ test('face loss clears expression output instead of showing stale or fabricated 
 });
 
 async function loaderFixture(createTask, fetchModel = async () => ({ ok: true, arrayBuffer: async () => Uint8Array.from([0, 0, 0x50, 0x4b, 3, 4, 0, 0]).buffer })) {
-  const progress = [], options = [], paths = [], timers = new Map(); let timerId = 0;
+  const progress = [], options = [], paths = [], filesets = [], timers = new Map(); let timerId = 0;
   const context = vm.createContext({ AbortController, DOMException, Uint8Array, performance,
     console: { info() {}, warn() {} }, setTimeout(callback) { timers.set(++timerId, callback); return timerId; }, clearTimeout(id) { timers.delete(id); }, fetch: async (path, init) => { paths.push(path); return fetchModel(path, init); } });
   const module = (exports) => new vm.SyntheticModule(Object.keys(exports), function () {
     for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
   }, { context });
-  const config = module({ VISION_LOAD_TIMEOUT_MS: 60000, ASSET_PATHS: { wasm: '/mediapipe/wasm', faceModel: '/models/face_landmarker.task', handModel: '/models/hand_landmarker.task' } });
-  const mediapipe = module({ FilesetResolver: { async forVisionTasks(path) { paths.push(path); return {}; } },
-    FaceLandmarker: { async createFromOptions(files, value) { options.push(value); return createTask(value, 'face'); } },
-    HandLandmarker: { async createFromOptions(files, value) { options.push(value); return createTask(value, 'hand'); } } });
+  const config = module({ VISION_LOAD_TIMEOUT_MS: 60000, VISION_RESOURCE_VERSION: '1.2.3', ASSET_PATHS: { wasm: '/mediapipe/wasm', faceModel: '/models/face_landmarker.task', handModel: '/models/hand_landmarker.task' } });
+  const mediapipe = module({ FilesetResolver: { async forVisionTasks(path) { paths.push(path); return { wasmLoaderPath: '/mediapipe/wasm/vision_wasm_internal.js', wasmBinaryPath: '/mediapipe/wasm/vision_wasm_internal.wasm' }; } },
+    FaceLandmarker: { async createFromOptions(files, value) { options.push(value); filesets.push(files); return createTask(value, 'face'); } },
+    HandLandmarker: { async createFromOptions(files, value) { options.push(value); filesets.push(files); return createTask(value, 'hand'); } } });
   await mediapipe.link(() => {}); await mediapipe.evaluate();
   const source = await readFile(new URL('../src/vision.ts', import.meta.url), 'utf8');
   const entry = new vm.SourceTextModule(ts.transpileModule(source, { compilerOptions: {
@@ -64,7 +64,7 @@ async function loaderFixture(createTask, fetchModel = async () => ({ ok: true, a
   } }).outputText, { context, importModuleDynamically: async () => mediapipe });
   await entry.link(() => config); await entry.evaluate();
   return { create: (signal) => entry.namespace.createVisionPipeline(signal, (text) => progress.push(text)),
-    progress, options, paths, expire: () => { for (const callback of [...timers.values()]) callback(); } };
+    progress, options, paths, filesets, expire: () => { for (const callback of [...timers.values()]) callback(); } };
 }
 
 test('GPU is preferred, CPU fallback preserves required model options and local assets', async () => {
@@ -75,7 +75,7 @@ test('GPU is preferred, CPU fallback preserves required model options and local 
   });
   const pipeline = await fixture.create(new AbortController().signal);
   assert.equal(pipeline.delegates.face, 'CPU'); assert.equal(pipeline.delegates.hand, 'CPU');
-  assert.deepEqual(fixture.paths, ['/mediapipe/wasm', '/models/face_landmarker.task', '/models/hand_landmarker.task']);
+  assert.deepEqual([...fixture.paths].sort(), ['/mediapipe/wasm', '/models/face_landmarker.task', '/models/hand_landmarker.task'].sort());
   assert.equal(fixture.options.length, 4);
   for (const options of fixture.options) {
     assert.equal(options.runningMode, 'VIDEO');
@@ -179,4 +179,24 @@ test('a rejected model close cannot prevent the other model from closing', (t) =
     { close() { throw new Error('WebGL context already gone'); } }, { face: 'GPU', hand: 'GPU' });
   assert.doesNotThrow(() => pipeline.close());
   assert.equal(faceClosed, 1);
+});
+
+
+test('model downloads overlap while SDK initialization stays sequential and uses versioned wasm', async () => {
+  let releaseFace;
+  const body = () => ({ ok: true, arrayBuffer: async () => Uint8Array.from([0, 0, 0x50, 0x4b, 3, 4, 0, 0]).buffer });
+  const fixture = await loaderFixture(() => ({ close() {} }), async path => path.includes('face_landmarker') ?
+    new Promise(resolve => { releaseFace = resolve; }) : body());
+  const loading = fixture.create(new AbortController().signal);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(fixture.paths.includes('/models/hand_landmarker.task'), 'hand download starts before face download finishes');
+  assert.equal(fixture.options.length, 0);
+  releaseFace(body());
+  const pipeline = await loading;
+  assert.equal(fixture.filesets.length, 2);
+  for (const files of fixture.filesets) {
+    assert.equal(files.wasmLoaderPath, '/mediapipe/wasm/vision_wasm_internal.js?v=1.2.3');
+    assert.equal(files.wasmBinaryPath, '/mediapipe/wasm/vision_wasm_internal.wasm?v=1.2.3');
+  }
+  pipeline.close();
 });
