@@ -1,2 +1,117 @@
-// 感知层：摄像头启动、停止与错误处理（M1）。
-export {};
+import { CAMERA_READY_TIMEOUT_MS, CAMERA_RESOLUTION } from './config.ts';
+
+export type CameraErrorCode = 'insecure' | 'unsupported' | 'denied' | 'missing' | 'busy' |
+  'constraints' | 'timeout' | 'interrupted' | 'unknown';
+
+const messages: Record<CameraErrorCode, string> = {
+  insecure: 'Camera access requires HTTPS. Open the secure version of this page.',
+  unsupported: 'This browser cannot access a camera. Try a current version of Safari or Chrome.',
+  denied: 'Camera access was denied. Allow camera access in your browser settings, then try again.',
+  missing: 'No camera was found. Connect a camera and try again.',
+  busy: 'The camera could not be opened. Close other apps using it and try again.',
+  constraints: 'The camera could not use these settings. Try another camera or browser.',
+  timeout: 'The camera did not deliver a frame. Check your camera and try again.',
+  interrupted: 'The camera connection was interrupted. Start the camera again to reconnect.',
+  unknown: 'The camera could not start. Check your device and browser settings, then try again.',
+};
+
+export class CameraError extends Error {
+  readonly code: CameraErrorCode;
+  constructor(code: CameraErrorCode) {
+    super(messages[code]);
+    this.name = 'CameraError';
+    this.code = code;
+  }
+}
+
+export function toCameraError(error: unknown): CameraError {
+  if (error instanceof CameraError) return error;
+  const name = error instanceof Error ? error.name : '';
+  switch (name) {
+    case 'NotAllowedError': case 'PermissionDeniedError': case 'SecurityError':
+      return new CameraError('denied');
+    case 'NotFoundError': case 'DevicesNotFoundError': return new CameraError('missing');
+    case 'NotReadableError': case 'TrackStartError': case 'AbortError':
+      return new CameraError('busy');
+    case 'OverconstrainedError': return new CameraError('constraints');
+    default: return new CameraError('unknown');
+  }
+}
+
+export function stopCamera(video: HTMLVideoElement, stream: MediaStream | null): void {
+  stream?.getTracks().forEach((track) => track.stop());
+  if (video.srcObject === stream) {
+    video.pause();
+    video.srcObject = null;
+  }
+}
+
+function waitForFrame(video: HTMLVideoElement, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let timeout: ReturnType<typeof setTimeout>;
+    const cleanup = (): void => {
+      clearTimeout(timeout);
+      video.removeEventListener('loadeddata', check);
+      video.removeEventListener('canplay', check);
+      video.removeEventListener('resize', check);
+      video.removeEventListener('error', failed);
+      signal.removeEventListener('abort', aborted);
+    };
+    const check = (): void => {
+      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+        cleanup(); resolve();
+      }
+    };
+    const failed = (): void => { cleanup(); reject(new CameraError('unknown')); };
+    const aborted = (): void => { cleanup(); reject(new DOMException('Camera start canceled.', 'AbortError')); };
+    timeout = setTimeout(() => { cleanup(); reject(new CameraError('timeout')); }, CAMERA_READY_TIMEOUT_MS);
+    video.addEventListener('loadeddata', check);
+    video.addEventListener('canplay', check);
+    video.addEventListener('resize', check);
+    video.addEventListener('error', failed);
+    signal.addEventListener('abort', aborted, { once: true });
+    if (signal.aborted) aborted(); else check();
+  });
+}
+
+/** Call only from a user click; detection will always receive this full video. */
+export async function startCamera(video: HTMLVideoElement, signal: AbortSignal): Promise<MediaStream> {
+  if (!window.isSecureContext) throw new CameraError('insecure');
+  if (!navigator.mediaDevices?.getUserMedia) throw new CameraError('unsupported');
+  signal.throwIfAborted();
+  video.muted = true;
+  video.defaultMuted = true;
+  video.playsInline = true;
+  video.autoplay = true;
+  video.setAttribute('muted', '');
+  video.setAttribute('playsinline', '');
+  video.setAttribute('autoplay', '');
+
+  let stream: MediaStream | null = null;
+  const readiness = new AbortController();
+  const abort = (): void => { readiness.abort(); stopCamera(video, stream); };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: 'user',
+        width: { ideal: CAMERA_RESOLUTION.width },
+        height: { ideal: CAMERA_RESOLUTION.height },
+      },
+    });
+    // getUserMedia itself cannot be canceled; release a late permission result.
+    signal.throwIfAborted();
+    video.srcObject = stream;
+    signal.addEventListener('abort', abort, { once: true });
+    await Promise.all([waitForFrame(video, readiness.signal), video.play()]);
+    signal.throwIfAborted();
+    return stream;
+  } catch (error) {
+    stopCamera(video, stream);
+    if (signal.aborted) throw new DOMException('Camera start canceled.', 'AbortError');
+    throw toCameraError(error);
+  } finally {
+    signal.removeEventListener('abort', abort);
+    readiness.abort();
+  }
+}

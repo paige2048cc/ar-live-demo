@@ -10,6 +10,7 @@
     "assets:verify": "node scripts/assets.mjs verify",
     "dev": "npm run assets:copy && vite --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
+    "test": "node --experimental-vm-modules --test tests/*.test.mjs",
     "build": "npm run assets:copy && npm run typecheck && vite build && npm run assets:verify",
     "preview": "vite preview --host 0.0.0.0",
     "verify:deployment": "node scripts/assets.mjs online"

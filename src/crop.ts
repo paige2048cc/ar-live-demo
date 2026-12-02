@@ -1,2 +1,47 @@
-// 共享坐标工具：中心裁切与归一化坐标换算（M1）。
-export {};
+import { CROP_ASPECT_RATIO } from './config.ts';
+
+export interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface CropRegion extends Size {
+  readonly x: number;
+  readonly y: number;
+  readonly sourceWidth: number;
+  readonly sourceHeight: number;
+}
+
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+function requirePositive(...values: number[]): void {
+  if (values.some((value) => !Number.isFinite(value) || value <= 0)) {
+    throw new RangeError('Image dimensions and aspect ratio must be finite and positive.');
+  }
+}
+
+/** Largest centered rectangle at the requested ratio, in original video pixels. */
+export function calculateCrop(sourceWidth: number, sourceHeight: number,
+  aspectRatio = CROP_ASPECT_RATIO): CropRegion {
+  requirePositive(sourceWidth, sourceHeight, aspectRatio);
+  const width = Math.min(sourceWidth, sourceHeight * aspectRatio);
+  const height = width / aspectRatio;
+  return {
+    x: (sourceWidth - width) / 2,
+    y: (sourceHeight - height) / 2,
+    width, height, sourceWidth, sourceHeight,
+  };
+}
+
+/** Never mirrors. null means outside the crop; the original landmark stays intact. */
+export function normalizedToCropPixel(point: Point, crop: CropRegion, output: Size): Point | null {
+  requirePositive(output.width, output.height);
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+  const x = point.x * crop.sourceWidth - crop.x;
+  const y = point.y * crop.sourceHeight - crop.y;
+  if (x < 0 || y < 0 || x > crop.width || y > crop.height) return null;
+  return { x: x / crop.width * output.width, y: y / crop.height * output.height };
+}
