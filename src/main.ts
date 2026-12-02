@@ -3,13 +3,13 @@ import { CameraError, startCamera, stopCamera, toCameraError } from './camera.ts
 import { createCameraLayout, type AppState } from './layout.ts';
 import { SceneRenderer } from './render.ts';
 import { ViewPresenter } from './views.ts';
-import { FaceHud } from './hud.ts';
+import { DebugHud } from './hud.ts';
 import { createVisionPipeline, VisionError, type VisionPipeline } from './vision.ts';
 
 const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('Application container is missing.');
 const ui = createCameraLayout(root);
-const hud = new FaceHud(ui.hud);
+const hud = new DebugHud(ui.hud);
 // Keep the full camera input attached for Safari; only the canvas is visible.
 const video = document.createElement('video');
 video.className = 'source-video';
@@ -68,7 +68,7 @@ function tick(timestampMs: number): void {
         renderer.draw(video, perception, ui.landmarks.checked);
         presenter.present(renderer.canvas);
         ui.setTracking(perception);
-        if (ui.debug.checked) hud.update(perception);
+        hud.update(perception, ui.debug.checked);
       }
     }
     animationFrame = requestAnimationFrame(tick);
@@ -121,6 +121,7 @@ ui.stop.addEventListener('click', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     pauseLoop();
+    hud.pause();
     if (state === 'running') setState('paused');
     return;
   }

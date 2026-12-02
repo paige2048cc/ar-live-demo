@@ -2,6 +2,13 @@ import { OUTPUT_SIZE } from './config.ts';
 import { calculateCrop, normalizedToCropPixel, type CropRegion } from './crop.ts';
 import type { PerceptionResult } from './vision.ts';
 
+// MediaPipe's 21-point hand topology. Every endpoint uses the crop conversion.
+const HAND_EDGES: readonly (readonly [number, number])[] = [
+  [0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8],
+  [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16],
+  [13, 17], [0, 17], [17, 18], [18, 19], [19, 20],
+];
+
 /** One detached canvas shared by every view. No DOM text or mirroring here. */
 export class SceneRenderer {
   readonly canvas = document.createElement('canvas');
@@ -35,6 +42,30 @@ export class SceneRenderer {
       context.lineWidth = 0.65;
       context.fill();
       context.stroke();
+      for (const hand of perception.hands) {
+        const points = hand.landmarks.map((point) => normalizedToCropPixel(point, crop, this.canvas));
+        const color = hand.handedness === 'Left' ? 'oklch(0.8 0.16 45)' :
+          hand.handedness === 'Right' ? 'oklch(0.78 0.14 245)' : 'oklch(0.9 0 0)';
+        context.beginPath();
+        for (const [start, end] of HAND_EDGES) {
+          const a = points[start], b = points[end];
+          if (!a || !b) continue;
+          context.moveTo(a.x, a.y); context.lineTo(b.x, b.y);
+        }
+        context.strokeStyle = color;
+        context.lineWidth = 2;
+        context.stroke();
+        context.beginPath();
+        for (const point of points) {
+          if (!point) continue;
+          context.moveTo(point.x + 3.5, point.y);
+          context.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
+        }
+        context.fillStyle = color;
+        context.strokeStyle = 'oklch(0.2 0 0)';
+        context.lineWidth = 0.9;
+        context.fill(); context.stroke();
+      }
     }
     return crop;
   }

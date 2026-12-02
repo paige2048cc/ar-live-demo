@@ -53,7 +53,7 @@ test('main loop skips duplicate video frames, pauses in background, resumes, and
     './layout.ts': mock({ createCameraLayout: () => ui }),
     './render.ts': mock({ SceneRenderer: class { canvas = {}; draw() { draws++; } clear() {} } }),
     './views.ts': mock({ ViewPresenter: class { present() { copies++; } clear() {} } }),
-    './hud.ts': mock({ FaceHud: class { update() {} reset() {} } }),
+    './hud.ts': mock({ DebugHud: class { update() {} reset() {} pause() {} } }),
     './vision.ts': mock({ VisionError: Error, createVisionPipeline: async () => ({
       detect(input) { assert.equal(input, video, 'model receives original video'); detects++; return {}; },
       close() { closed++; },
@@ -90,11 +90,29 @@ test('landmark rendering maps full-video coordinates and omits cropped-out point
     drawImage() {}, beginPath() {}, moveTo() {}, arc(...args) { arcs.push(args); }, fill() {}, stroke() {},
   }) }) };
   const points = Object.freeze([Object.freeze({ x: 0.5, y: 0.5 }), Object.freeze({ x: 0.1, y: 0.5 })]);
-  const result = { faceLandmarks: [points] };
+  const result = { faceLandmarks: [points], hands: [] };
   const scene = new SceneRenderer();
   scene.draw({ videoWidth: 1280, videoHeight: 720 }, result);
   assert.equal(arcs.length, 1); assert.equal(arcs[0][0], 270); assert.equal(arcs[0][1], 480);
   assert.equal(result.faceLandmarks[0].length, 2);
   scene.draw({ videoWidth: 1280, videoHeight: 720 }, result, false);
   assert.equal(arcs.length, 1, 'turning off landmarks leaves the perception result untouched');
+});
+
+
+test('hand points and connections use the same crop mapping, including at portrait edges', () => {
+  const arcs = [], lines = [];
+  globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ({
+    drawImage() {}, beginPath() {}, moveTo() {}, lineTo(...args) { lines.push(args); },
+    arc(...args) { arcs.push(args); }, fill() {}, stroke() {},
+  }) }) };
+  const insideLeft = 437.5 / 1280;
+  const points = Object.freeze([Object.freeze({ x: insideLeft, y: 0.5 }),
+    Object.freeze({ x: 0.5, y: 0.5 }), Object.freeze({ x: 0.1, y: 0.5 })]);
+  const result = { faceLandmarks: [], hands: [{ landmarks: points, handedness: 'Left', confidence: 1 }] };
+  const scene = new SceneRenderer();
+  scene.draw({ videoWidth: 1280, videoHeight: 720 }, result);
+  assert.equal(arcs.length, 2); assert.equal(arcs[0][0], 0); assert.equal(arcs[1][0], 270);
+  assert.deepEqual(lines, [[270, 480]], 'connections with cropped-out endpoints are omitted');
+  assert.equal(result.hands[0].landmarks.length, 3);
 });

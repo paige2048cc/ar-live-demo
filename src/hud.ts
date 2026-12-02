@@ -1,4 +1,5 @@
 import type { PerceptionResult } from './vision.ts';
+import { calculateCrop } from './crop.ts';
 
 const expressionLabels = ['jawOpen', 'mouthSmile', 'eyeBlinkLeft', 'eyeBlinkRight', 'browInnerUp', 'mouthPucker'] as const;
 type ExpressionName = typeof expressionLabels[number];
@@ -17,18 +18,54 @@ export function readExpressions(frame: PerceptionResult): Record<ExpressionName,
   };
 }
 
-export class FaceHud {
-  private readonly time: HTMLElement;
-  private readonly count: HTMLElement;
+/** Processed video frames in the trailing (now - 1000, now] interval. */
+export class FrameRateWindow {
+  private timestamps: number[] = [];
+  private started: number | null = null;
+  private last: number | null = null;
+  private value: number | null = null;
+
+  sample(timestampMs: number): number | null {
+    if (!Number.isFinite(timestampMs)) throw new RangeError('FPS timestamp must be finite.');
+    if (this.last !== null && timestampMs <= this.last) return this.value;
+    this.started ??= timestampMs;
+    this.last = timestampMs;
+    this.timestamps.push(timestampMs);
+    while (this.timestamps.length && this.timestamps[0]! <= timestampMs - 1000) this.timestamps.shift();
+    const elapsed = timestampMs - this.started;
+    this.value = elapsed === 0 ? null : elapsed < 1000 ?
+      (this.timestamps.length - 1) * 1000 / elapsed : this.timestamps.length;
+    return this.value;
+  }
+
+  reset(): void {
+    this.timestamps = [];
+    this.started = this.last = this.value = null;
+  }
+}
+
+const statLabels = [
+  ['fps', 'FPS · last 1s'], ['faceTime', 'Face time'], ['handTime', 'Hand time'],
+  ['faceCount', 'Faces'], ['handCount', 'Hands'], ['camera', 'Camera'], ['crop', 'Crop'],
+] as const;
+type StatName = typeof statLabels[number][0];
+
+export class DebugHud {
+  private readonly stats: Record<StatName, HTMLElement>;
   private readonly delegate: HTMLElement;
+  private readonly handedness: HTMLElement;
   private readonly fields: { name: ExpressionName; value: HTMLElement; meter: HTMLMeterElement }[];
+  private readonly fps = new FrameRateWindow();
   private lastUpdate = -Infinity;
-  private lastHasFace: boolean | null = null;
+  private lastCounts = '';
 
   constructor(container: HTMLElement) {
     container.innerHTML = `
-      <div class="hud-heading"><h2>Face tracking</h2><span data-stat="delegate">—</span></div>
-      <dl class="hud-summary"><div><dt>Face time</dt><dd data-stat="time">—</dd></div><div><dt>Faces</dt><dd data-stat="count">—</dd></div></dl>
+      <div class="hud-heading"><h2>Tracking diagnostics</h2><span data-stat="delegate">—</span></div>
+      <dl class="hud-summary">${statLabels.map(([name, label]) =>
+        `<div><dt>${label}</dt><dd data-stat="${name}">—</dd></div>`).join('')}</dl>
+      <p class="handedness"><span>Handedness</span> <output data-stat="handedness">—</output></p>
+      <p class="hand-legend"><span class="left-hand-key">Left</span><span class="right-hand-key">Right</span><span>Your hands, before mirroring.</span></p>
       <div class="expression-list">${expressionLabels.map((name) => `
         <div class="expression-row"><label for="expression-${name}">${name === 'mouthSmile' ? 'mouthSmile (avg)' : name}</label><output data-expression="${name}">—</output><meter id="expression-${name}" min="0" max="1" value="0"></meter></div>
       `).join('')}</div>`;
@@ -37,21 +74,35 @@ export class FaceHud {
       if (!found) throw new Error(`Missing debug field: ${selector}`);
       return found;
     }
-    this.time = element('[data-stat="time"]');
-    this.count = element('[data-stat="count"]');
+    this.stats = Object.fromEntries(statLabels.map(([name]) => [name,
+      element(`[data-stat="${name}"]`)])) as Record<StatName, HTMLElement>;
     this.delegate = element('[data-stat="delegate"]');
+    this.handedness = element('[data-stat="handedness"]');
     this.fields = expressionLabels.map((name) => ({ name,
       value: element(`[data-expression="${name}"]`), meter: element<HTMLMeterElement>(`#expression-${name}`),
     }));
   }
 
-  update(frame: PerceptionResult): void {
-    if (frame.timestampMs - this.lastUpdate < 100 && this.lastHasFace === frame.hasFace) return;
+  update(frame: PerceptionResult, visible = true): void {
+    // Count every processed frame even when the panel is hidden; never count rAF-only ticks.
+    const fps = this.fps.sample(frame.timestampMs);
+    if (!visible) return;
+    const counts = `${frame.faceCount}:${frame.handCount}`;
+    if (frame.timestampMs - this.lastUpdate < 100 && this.lastCounts === counts) return;
     this.lastUpdate = frame.timestampMs;
-    this.lastHasFace = frame.hasFace;
-    this.delegate.textContent = frame.delegates.face;
-    this.time.textContent = `${frame.timings.faceMs.toFixed(1)} ms`;
-    this.count.textContent = String(frame.faceCount);
+    this.lastCounts = counts;
+    this.delegate.textContent = `Face ${frame.delegates.face} · Hand ${frame.delegates.hand}`;
+    this.stats.fps.textContent = fps === null ? '—' : fps.toFixed(1);
+    this.stats.faceTime.textContent = `${frame.timings.faceMs.toFixed(1)} ms`;
+    this.stats.handTime.textContent = `${frame.timings.handMs.toFixed(1)} ms`;
+    this.stats.faceCount.textContent = String(frame.faceCount);
+    this.stats.handCount.textContent = String(frame.handCount);
+    const crop = calculateCrop(frame.sourceSize.width, frame.sourceSize.height);
+    const dimension = (value: number): string => Number.isInteger(value) ? String(value) : value.toFixed(1);
+    this.stats.camera.textContent = `${frame.sourceSize.width} × ${frame.sourceSize.height}`;
+    this.stats.crop.textContent = `${dimension(crop.width)} × ${dimension(crop.height)}`;
+    this.handedness.textContent = frame.hands.length ? frame.hands.map((hand) =>
+      `${hand.handedness} (${hand.confidence.toFixed(2)})`).join(' · ') : 'None';
     const expressions = readExpressions(frame);
     for (const { name, value, meter } of this.fields) {
       value.textContent = expressions ? expressions[name].toFixed(3) : '—';
@@ -59,10 +110,17 @@ export class FaceHud {
     }
   }
 
-  reset(): void {
+  pause(): void {
+    this.fps.reset();
     this.lastUpdate = -Infinity;
-    this.lastHasFace = null;
-    this.time.textContent = this.count.textContent = this.delegate.textContent = '—';
+    this.stats.fps.textContent = '—';
+  }
+
+  reset(): void {
+    this.pause();
+    this.lastCounts = '';
+    for (const element of Object.values(this.stats)) element.textContent = '—';
+    this.delegate.textContent = this.handedness.textContent = '—';
     for (const { value, meter } of this.fields) { value.textContent = '—'; meter.value = 0; }
   }
 }

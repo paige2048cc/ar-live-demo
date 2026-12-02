@@ -12,7 +12,7 @@ export function createCameraLayout(root: HTMLElement) {
       <div class="setup">
         <p class="section-label">Camera setup</p>
         <h1 id="page-title">Find your<br> frame.</h1>
-        <p class="description">Start your camera to see face landmarks and expression tracking in a mirrored portrait preview.</p>
+        <p class="description">Start your camera to see face and hand landmarks with expression tracking in a mirrored portrait preview.</p>
         <div class="actions">
           <button class="button button-primary" id="start" type="button">Start camera <span aria-hidden="true">↗</span></button>
           <button class="button button-secondary" id="stop" type="button" hidden>Stop camera</button>
@@ -22,7 +22,7 @@ export function createCameraLayout(root: HTMLElement) {
           <label><input type="checkbox" id="landmarks" checked> Show landmarks</label>
           <label><input type="checkbox" id="debug" checked> Debug panel</label>
         </div>
-        <section class="hud" id="hud" aria-label="Face tracking debug panel" hidden></section>
+        <section class="hud" id="hud" aria-label="Tracking debug panel" hidden></section>
         <p class="notice" id="error" role="alert" hidden></p>
       </div>
       <figure class="preview">
@@ -37,10 +37,10 @@ export function createCameraLayout(root: HTMLElement) {
           <div class="paused-message" id="paused-message" hidden>Preview paused</div>
           <p class="face-message" id="face-message" role="status" hidden>No face detected. Look toward the camera.</p>
         </div>
-        <figcaption><span>9:16 · Mirrored</span><span id="tracking-backend">Face tracking off</span></figcaption>
+        <figcaption><span>9:16 · Mirrored</span><span id="tracking-backend">Tracking off</span></figcaption>
       </figure>
     </section>
-    <footer class="page-footer">AR Live Demo <span>Face tracking</span></footer>
+    <footer class="page-footer">AR Live Demo <span>Face &amp; hand tracking</span></footer>
   `;
 
   function element<T extends HTMLElement>(selector: string): T {
@@ -74,7 +74,7 @@ export function createCameraLayout(root: HTMLElement) {
 
   function setTracking(frame: PerceptionResult): void {
     faceMessage.hidden = !active || frame.hasFace;
-    const label = `Face · ${frame.delegates.face}`;
+    const label = `Face ${frame.delegates.face} · Hand ${frame.delegates.hand}`;
     if (backend.textContent !== label) backend.textContent = label;
   }
 
@@ -93,7 +93,7 @@ export function createCameraLayout(root: HTMLElement) {
     controls.hidden = !active;
     hud.hidden = !active || !debug.checked;
     faceMessage.hidden = true;
-    if (!active) backend.textContent = 'Face tracking off';
+    if (!active) backend.textContent = 'Tracking off';
     status.textContent = ({ idle: 'Camera off', loading: 'Connecting', running: 'Camera on',
       paused: 'Paused', error: 'Preview unavailable' } as const)[state];
     placeholderTitle.textContent = state === 'loading' ? 'Waiting for your camera' :
