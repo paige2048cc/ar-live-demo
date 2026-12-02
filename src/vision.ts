@@ -1,5 +1,5 @@
 import type { FaceLandmarker, FaceLandmarkerOptions, HandLandmarker, HandLandmarkerOptions, NormalizedLandmark } from '@mediapipe/tasks-vision';
-import { ASSET_PATHS } from './config.ts';
+import { ASSET_PATHS, VISION_LOAD_TIMEOUT_MS } from './config.ts';
 import type { Size } from './crop.ts';
 
 export type Delegate = 'GPU' | 'CPU';
@@ -92,18 +92,50 @@ export class VisionPipeline {
   close(): void {
     if (this.closed) return;
     this.closed = true;
-    try { this.hand.close(); } finally { this.face.close(); }
+    closeTask(this.hand);
+    closeTask(this.face);
   }
 }
 
 type ProgressListener = (message: string) => void;
 let initializationTail: Promise<void> = Promise.resolve();
+let awaitingRuntimeRecovery = false;
 
 /** Serialize initialization so cancel/retry cannot overlap global wasm loaders. */
 export function createVisionPipeline(signal: AbortSignal, progress: ProgressListener): Promise<VisionPipeline> {
-  const result = initializationTail.then(() => initialize(signal, progress));
-  initializationTail = result.then(() => {}, () => {});
-  return result;
+  if (signal.aborted) return Promise.reject(new DOMException('Tracking initialization canceled.', 'AbortError'));
+  if (awaitingRuntimeRecovery) return Promise.reject(new VisionError('The vision runtime is still resetting. Reload this page before trying again.'));
+  const controller = new AbortController();
+  let expired = false;
+  let timeout: ReturnType<typeof setTimeout>;
+  const operation = initializationTail.then(() => initialize(controller.signal, progress));
+  // The underlying SDK cannot always cancel wasm initialization. Keep it serialized
+  // even if the UI's bounded wait ends, and release any task that arrives late.
+  initializationTail = operation.then(() => {}, () => {});
+  const recover = (): void => { if (expired) awaitingRuntimeRecovery = false; };
+  void operation.then(recover, recover);
+  let abort: () => void;
+  const result = new Promise<VisionPipeline>((resolve, reject) => {
+    abort = () => {
+      controller.abort();
+      reject(new DOMException('Tracking initialization canceled.', 'AbortError'));
+    };
+    signal.addEventListener('abort', abort, { once: true });
+    timeout = setTimeout(() => {
+      expired = true;
+      awaitingRuntimeRecovery = true;
+      controller.abort();
+      reject(new VisionError('Tracking initialization timed out. Check your connection and reload this page to retry.'));
+    }, VISION_LOAD_TIMEOUT_MS);
+    void operation.then((pipeline) => {
+      if (controller.signal.aborted) { pipeline.close(); return; }
+      resolve(pipeline);
+    }, reject);
+  });
+  return result.finally(() => {
+    clearTimeout(timeout);
+    signal.removeEventListener('abort', abort);
+  });
 }
 
 async function initialize(signal: AbortSignal, progress: ProgressListener): Promise<VisionPipeline> {
@@ -135,8 +167,10 @@ async function initialize(signal: AbortSignal, progress: ProgressListener): Prom
     signal.throwIfAborted();
     return new VisionPipeline(resource.face, resource.hand, { face: face.delegate, hand: hand.delegate });
   } catch (error) {
-    try { resource.hand?.close(); } finally { resource.face?.close(); }
+    closeTask(resource.hand);
+    closeTask(resource.face);
     if (signal.aborted) throw new DOMException('Tracking initialization canceled.', 'AbortError');
+    if (error instanceof VisionError) throw error;
     throw new VisionError('Face and hand tracking could not load. Check your connection and reload to retry the local model and WebAssembly files.', error);
   }
 }
@@ -144,11 +178,20 @@ async function initialize(signal: AbortSignal, progress: ProgressListener): Prom
 async function loadModel(path: string, label: string, signal: AbortSignal, progress: ProgressListener): Promise<Uint8Array> {
   signal.throwIfAborted();
   progress(`Loading the ${label} model…`);
-  const response = await fetch(path, { signal });
-  if (!response.ok) throw new Error(`${label} model: HTTP ${response.status}`);
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  signal.throwIfAborted();
-  return bytes;
+  try {
+    const response = await fetch(path, { signal, redirect: 'error' });
+    if (!response.ok) throw new Error(`${label} model: HTTP ${response.status}`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    signal.throwIfAborted();
+    // These pinned .task bundles have a ZIP header, optionally after two padding bytes.
+    const zipAt = (offset: number): boolean => bytes[offset] === 0x50 && bytes[offset + 1] === 0x4b &&
+      bytes[offset + 2] === 0x03 && bytes[offset + 3] === 0x04;
+    if (bytes.length < 6 || (!zipAt(0) && !zipAt(2))) throw new Error('Invalid task bundle (possibly an HTML fallback).');
+    return bytes;
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new VisionError(`The ${label} model could not load or is invalid. Check your connection and try again.`, error);
+  }
 }
 
 async function withDelegateFallback<T extends { close(): void }>(label: string,
@@ -164,8 +207,16 @@ async function withDelegateFallback<T extends { close(): void }>(label: string,
     console.info(`GPU ${label} tracking was unavailable; trying CPU.`, error);
     progress(`GPU unavailable. Starting ${label} tracking on CPU…`);
     delegate = 'CPU';
-    task = await create('CPU');
+    try { task = await create('CPU'); }
+    catch (cpuError) {
+      signal.throwIfAborted();
+      throw new VisionError(`The ${label} model or WebAssembly runtime could not start on GPU or CPU. Reload this page or try another browser.`, cpuError);
+    }
   }
-  if (signal.aborted) { task.close(); signal.throwIfAborted(); }
+  if (signal.aborted) { closeTask(task); signal.throwIfAborted(); }
   return { task, delegate };
+}
+
+function closeTask(task: { close(): void } | null): void {
+  try { task?.close(); } catch (error) { console.warn('Could not release a vision task.', error); }
 }

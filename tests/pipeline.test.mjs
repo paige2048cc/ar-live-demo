@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import vm from 'node:vm';
-import ts from 'typescript';
+import { mainFixture } from './helpers/main-fixture.mjs';
+import { CameraError } from '../src/camera.ts';
+import { VisionError } from '../src/vision.ts';
 import { SceneRenderer } from '../src/render.ts';
 import { ViewPresenter } from '../src/views.ts';
 
@@ -28,60 +28,21 @@ test('one original-direction scene is copied to multiple views, mirroring change
 });
 
 test('main loop skips duplicate video frames, pauses in background, resumes, and stops tracks on exit', async () => {
-  const document = Object.assign(new EventTarget(), { hidden: false, querySelector: () => ({ append() {} }),
-    createElement: () => video });
-  const window = new EventTarget();
-  const video = Object.assign(new EventTarget(), { readyState: 2, videoWidth: 1280, videoHeight: 720,
-    currentTime: 0, setAttribute() {}, play: async () => {} });
-  const frames = new Map(); let id = 0, draws = 0, copies = 0, stopped = 0, starts = 0, detects = 0, closed = 0;
-  const start = new EventTarget(), stop = new EventTarget();
-  start.focus = () => {};
-  const ui = { start, stop, canvas: {}, hud: {}, landmarks: { checked: true }, debug: { checked: true },
-    setState(state) { this.state = state; }, setProgress() {}, setTracking() {} };
-  const track = new EventTarget();
-  const stream = { getVideoTracks: () => [track] };
-  const context = vm.createContext({ document, window, AbortController, console,
-    requestAnimationFrame(callback) { frames.set(++id, callback); return id; },
-    cancelAnimationFrame(key) { frames.delete(key); } });
-  const mock = (exports) => new vm.SyntheticModule(Object.keys(exports), function () {
-    for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
-  }, { context });
-  const modules = {
-    './style.css': mock({}),
-    './camera.ts': mock({ CameraError: Error, startCamera: async () => { starts++; return stream; },
-      stopCamera() { stopped++; }, toCameraError: (error) => error }),
-    './layout.ts': mock({ createCameraLayout: () => ui }),
-    './render.ts': mock({ SceneRenderer: class { canvas = {}; draw() { draws++; } clear() {} } }),
-    './views.ts': mock({ ViewPresenter: class { present() { copies++; } clear() {} } }),
-    './hud.ts': mock({ DebugHud: class { update() {} reset() {} pause() {} } }),
-    './vision.ts': mock({ VisionError: Error, createVisionPipeline: async () => ({
-      detect(input) { assert.equal(input, video, 'model receives original video'); detects++; return {}; },
-      close() { closed++; },
-    }) }),
-  };
-  const source = await readFile(new URL('../src/main.ts', import.meta.url), 'utf8');
-  const entry = new vm.SourceTextModule(ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-  }).outputText, { context });
-  await entry.link((name) => modules[name]); await entry.evaluate();
-  const settle = () => new Promise((resolve) => setImmediate(resolve));
-  const advance = () => { const [key, callback] = frames.entries().next().value; frames.delete(key); callback(); };
-  assert.equal(starts, 0, 'no camera request on page load');
-  start.dispatchEvent(new Event('click')); await settle();
-  assert.equal(ui.state, 'running'); advance(); advance();
-  assert.equal(draws, 1, 'same decoded frame is rendered once');
-  assert.equal(detects, 1, 'same decoded frame is inferred once');
-  video.currentTime = 0.033; advance(); assert.equal(draws, 2); assert.equal(copies, 2);
-  document.hidden = true; document.dispatchEvent(new Event('visibilitychange'));
-  assert.equal(ui.state, 'paused'); assert.equal(frames.size, 0);
-  document.hidden = false; document.dispatchEvent(new Event('visibilitychange')); await settle();
-  assert.equal(ui.state, 'running'); assert.equal(frames.size, 1);
-  advance(); assert.equal(draws, 2);
-  video.currentTime = 0.067; advance(); assert.equal(draws, 3);
-  assert.equal(detects, 3);
-  window.dispatchEvent(new Event('pagehide')); assert.equal(frames.size, 0); assert.equal(ui.state, 'idle');
-  assert.equal(stopped, 1);
-  assert.equal(closed, 1);
+  const app = await mainFixture();
+  assert.equal(app.counts.starts, 0);
+  await app.start();
+  app.advance(0); app.advance(16);
+  assert.equal(app.counts.draws, 1); assert.equal(app.counts.detects, 1);
+  app.video.currentTime = 0.033; app.advance(32);
+  assert.equal(app.counts.draws, 2); assert.equal(app.counts.copies, 2);
+  app.hide(); assert.equal(app.ui.state, 'paused'); assert.equal(app.frames.size, 0);
+  await app.show(); assert.equal(app.ui.state, 'running'); assert.equal(app.frames.size, 1);
+  app.advance(100000); assert.equal(app.counts.draws, 2, 'background time is excluded from stall detection');
+  app.video.currentTime = 0.067; app.advance(100016);
+  assert.equal(app.counts.detects, 3);
+  app.window.dispatchEvent(new Event('pagehide'));
+  assert.equal(app.frames.size, 0); assert.equal(app.ui.state, 'idle');
+  assert.equal(app.counts.stops, 1); assert.equal(app.counts.closed, 1);
 });
 
 test('landmark rendering maps full-video coordinates and omits cropped-out points without deleting them', () => {
@@ -115,4 +76,62 @@ test('hand points and connections use the same crop mapping, including at portra
   assert.equal(arcs.length, 2); assert.equal(arcs[0][0], 0); assert.equal(arcs[1][0], 270);
   assert.deepEqual(lines, [[270, 480]], 'connections with cropped-out endpoints are omitted');
   assert.equal(result.hands[0].landmarks.length, 3);
+});
+
+
+test('insecure and unsupported contexts show an error without requesting a camera', async () => {
+  for (const code of ['insecure', 'unsupported']) {
+    const app = await mainFixture({ unavailable: new CameraError(code) });
+    assert.equal(app.ui.state, 'error'); assert.equal(app.counts.starts, 0);
+    assert.ok(app.ui.message.length > 30); assert.equal(app.frames.size, 0);
+  }
+});
+
+test('permission, missing-device, busy-device and model failures reach the visible error state', async () => {
+  for (const code of ['denied', 'missing', 'busy']) {
+    const app = await mainFixture({ cameraError: new CameraError(code) });
+    await app.start(); assert.equal(app.ui.state, 'error');
+    assert.equal(app.ui.message, new CameraError(code).message); assert.equal(app.frames.size, 0);
+  }
+  const app = await mainFixture({ initError: new VisionError('The hand model could not load or is invalid.') });
+  await app.start(); assert.equal(app.ui.state, 'error');
+  assert.match(app.ui.message, /hand model/); assert.equal(app.counts.stops, 1);
+});
+
+test('a stalled foreground camera becomes a retryable error instead of a frozen preview', async () => {
+  const app = await mainFixture(); await app.start(); app.advance(0); app.advance(9999);
+  assert.equal(app.ui.state, 'running'); app.advance(10000);
+  assert.equal(app.ui.state, 'error'); assert.match(app.ui.message, /stopped delivering frames/);
+  assert.equal(app.counts.stops, 1); assert.equal(app.counts.closed, 1); assert.equal(app.frames.size, 0);
+  await app.start(); assert.equal(app.ui.state, 'running'); app.stop();
+});
+
+test('cleanup exceptions never hide the original error and do not prevent a retry', async () => {
+  const options = { detectError: new VisionError('Face tracking could not process this frame.'), closeError: true, clearError: true };
+  const app = await mainFixture(options); await app.start(); app.advance(0);
+  assert.equal(app.ui.state, 'error'); assert.match(app.ui.message, /Face tracking could not process/);
+  assert.equal(app.counts.stops, 1); assert.equal(app.counts.closed, 1);
+  assert.equal(app.counts.warnings, 2); assert.equal(app.counts.resets, 1);
+  Object.assign(options, { detectError: null, closeError: false, clearError: false });
+  await app.start(); assert.equal(app.ui.state, 'running'); app.stop();
+});
+
+test('track termination, video errors and failed foreground playback all produce clear messages', async () => {
+  const ended = await mainFixture(); await ended.start();
+  ended.track.dispatchEvent(new Event('ended'));
+  assert.equal(ended.ui.state, 'error'); assert.match(ended.ui.message, /interrupted/);
+  const video = await mainFixture(); await video.start();
+  video.video.dispatchEvent(new Event('error')); assert.equal(video.ui.state, 'error');
+  const resume = await mainFixture({ resumeError: new DOMException('Permission revoked', 'NotAllowedError') });
+  await resume.start(); resume.hide(); await resume.show();
+  assert.equal(resume.ui.state, 'error'); assert.match(resume.ui.message, /access was denied/);
+});
+
+test('canceling model initialization releases the camera and closes an eventual late pipeline', async () => {
+  let release;
+  const app = await mainFixture({ initPromise: new Promise(resolve => { release = resolve; }) });
+  await app.start(); assert.equal(app.ui.state, 'loading');
+  app.stop(); assert.equal(app.ui.state, 'idle'); assert.equal(app.counts.stops, 1);
+  release(app.pipeline); await app.settle();
+  assert.equal(app.counts.closed, 1); assert.equal(app.ui.state, 'idle'); assert.equal(app.frames.size, 0);
 });
