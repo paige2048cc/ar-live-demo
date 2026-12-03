@@ -35,6 +35,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered?: (enteredAt
   const dialog = element<HTMLDialogElement>('#gift-dialog');
   let active = false, entered = false, giftSource: 'audience' | 'mobile' = 'mobile', selected: string | null = null;
   let commentIndex = 3;
+  let noticeTimer: ReturnType<typeof window.setTimeout> | undefined;
   const setAllText = (selector: string, value: string): void => {
     for (const node of root.querySelectorAll<HTMLElement>(selector)) if (node.textContent !== value) node.textContent = value;
   };
@@ -48,7 +49,8 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered?: (enteredAt
       const chosen = tile.dataset.tile === id;
       tile.classList.toggle('is-selected', chosen);
       tile.querySelector('[data-select-gift]')!.setAttribute('aria-pressed', String(chosen));
-      tile.querySelector<HTMLElement>('[data-gift-price]')!.hidden = chosen;
+      tile.querySelector<HTMLElement>('.gift-name')!.hidden = chosen;
+      tile.querySelector<HTMLElement>('[data-gift-price]')!.hidden = false;
       tile.querySelector<HTMLButtonElement>('[data-send-gift]')!.hidden = !chosen;
     }
   };
@@ -89,8 +91,14 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered?: (enteredAt
     if (event.clientX < b.left || event.clientX > b.right || event.clientY < b.top || event.clientY > b.bottom) closePanel();
   });
   const unsubscribeGift = events.on('gift:received', gift => {
-    const notice = element('.gift-notice');
-    notice.textContent = `${gift.name} received`; notice.hidden = false;
+    window.clearTimeout(noticeTimer);
+    const artwork = GIFTS.find(item => item.id === gift.id)?.icon ?? '/assets/icons/room-icon-gift-filled.svg';
+    for (const notice of root.querySelectorAll<HTMLElement>('.gift-notice')) {
+      notice.querySelector<HTMLImageElement>('[data-notice-icon]')!.src = artwork;
+      notice.querySelector<HTMLElement>('[data-notice-text]')!.textContent = `Demo viewer sent ${gift.name} to mina.daily`;
+      notice.hidden = false;
+    }
+    noticeTimer = window.setTimeout(() => setAllHidden('.gift-notice', true), 5000);
   });
   const clicked = (event: MouseEvent): void => {
     if (!(event.target instanceof Element)) return;
@@ -147,7 +155,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered?: (enteredAt
     for (const button of root.querySelectorAll<HTMLButtonElement>('[data-start-camera]')) { button.disabled = state === 'loading'; button.textContent = state === 'loading' ? 'Starting…' : state === 'error' ? 'Try again' : 'Tap to go LIVE'; }
     for (const button of root.querySelectorAll<HTMLButtonElement>('[data-end]')) { button.disabled = !active && state !== 'loading'; button.textContent = state === 'loading' ? 'Cancel' : 'End'; }
     setAllHidden('[data-camera-guide]', active); setAllHidden('[data-placeholder]', active); setAllHidden('[data-paused]', state !== 'paused'); setAllHidden('[data-face-message]', true); updateHudVisibility();
-    if (!active) { setAllText('[data-tracking-backend]', 'Tracking off'); setAllHidden('.gift-notice', true); }
+    if (!active) { window.clearTimeout(noticeTimer); setAllText('[data-tracking-backend]', 'Tracking off'); setAllHidden('.gift-notice', true); }
     setAllText('[data-session-status]', ({ idle: 'Camera off', loading: 'Connecting', running: 'Camera on', paused: 'Paused', error: 'Preview unavailable' } as const)[state]);
     error.textContent = message; error.hidden = state !== 'error';
   }
@@ -159,5 +167,5 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered?: (enteredAt
   setState('idle'); setEntered(false);
   return { start, stop, views, hudContainers, landmarks, debug, getViewportSize,
     onViewportChange(listener: () => void): () => void { viewportListeners.add(listener); return () => viewportListeners.delete(listener); }, setState, setProgress, setTracking,
-    dispose(): void { closePanel(); unsubscribeGift(); window.clearInterval(commentsTimer); root.removeEventListener('click', clicked); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); viewportListeners.clear(); } };
+    dispose(): void { closePanel(); window.clearTimeout(noticeTimer); unsubscribeGift(); window.clearInterval(commentsTimer); root.removeEventListener('click', clicked); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); viewportListeners.clear(); } };
 }

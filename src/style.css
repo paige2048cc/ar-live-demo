@@ -108,3 +108,20 @@ figcaption { margin-top:10px; display:flex; justify-content:space-between; gap:4
 .phone-status .ui-icon { display:block; }
 .more-placeholder, .recharge-placeholder { border:0; color:white; }
 .emoji-placeholder { flex-shrink:0; display:flex; border:0; padding:0; color:inherit; background:none; }
+
+/* Selected gifts reserve separate rows for the coin price and Send. */
+.gift-tile { height:calc(112 * var(--u)); }
+.gift-send { left:calc(10 * var(--u)); right:calc(10 * var(--u)); bottom:calc(4 * var(--u)); height:calc(24 * var(--u)); min-height:0; border-radius:calc(4 * var(--u)); line-height:1; }
+.is-selected { border-color:#fe2c5566; background:#ffffff0a; }
+.is-selected .gift-select { gap:calc(4 * var(--u)); }
+.is-selected .gift-price { margin-top:0; line-height:1; }
+
+/* Receipt banners are readable DOM overlays in both views, below the badges. */
+.gift-notice { display:flex; align-items:center; gap:calc(5 * var(--u)); left:calc(var(--safe-left) + 12 * var(--u)); right:calc(var(--safe-right) + 12 * var(--u)); top:calc(var(--room-top) + 78 * var(--u)); height:calc(26 * var(--u)); max-width:none; padding:0 calc(7 * var(--u)) 0 0; border-radius:calc(14 * var(--u)); background:#fe2c55cc; font-size:calc(13 * var(--u)); line-height:1.3; font-weight:600; color:white; }
+.gift-notice-art { flex-shrink:0; width:calc(30 * var(--u)); height:calc(30 * var(--u)); margin-left:calc(-3 * var(--u)); object-fit:contain; }
+.gift-notice-text { min-width:0; flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.gift-notice-end { display:flex; align-items:center; justify-content:center; flex-shrink:0; width:calc(34 * var(--u)); height:calc(20 * var(--u)); border-radius:calc(12 * var(--u)); background:#ffffff26; }
+.gift-notice-end .ui-icon { filter:brightness(0) invert(1); }
+@media (max-width:900px), (hover:none) and (pointer:coarse) {
+  .gift-grid { max-height:calc(338 * var(--u)); }
+}
