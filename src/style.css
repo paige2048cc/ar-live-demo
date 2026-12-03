@@ -222,3 +222,17 @@ figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap
 .startup-diagnostics dd { flex-shrink: 0; margin: 0; text-align: right; }
 .startup-diagnostics p { line-height: 1.5; overflow-wrap: anywhere; }
 .startup-note { color: var(--color-overlay-secondary); }
+.results-controls { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.results-controls button, .results-dialog button { min-height: 40px; padding: 8px 12px; border: 1px solid #ffffff50; border-radius: 6px; background: #ffffff14; color: white; font: inherit; }
+.results-controls button:disabled { opacity: .5; }
+.results-controls [role="status"] { color: var(--color-overlay-secondary); }
+.measurement-mode { margin: 10px 0; color: #ffd46b; font-size: 11px; }
+.report-device-details { margin: 12px 0; }.report-device-details summary { cursor: pointer; min-height: 32px; }
+.report-device-details label { display: flex; flex-direction: column; gap: 5px; margin-top: 10px; color: var(--color-overlay-secondary); }
+.report-device-details input { min-width: 0; width: 100%; min-height: 36px; padding: 7px; border: 1px solid #ffffff40; border-radius: 4px; background: #ffffff0d; color: white; font: inherit; }
+.report-device-details p { line-height: 1.5; color: var(--color-overlay-secondary); }
+.results-dialog { width: min(640px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 20px; border: 1px solid #ffffff50; border-radius: 12px; background: #202020; color: white; font-family: inherit; }
+.results-dialog::backdrop { background: #0009; }.results-dialog h2 { margin: 0 0 12px; font-size: 20px; }.results-dialog p { font-size: 13px; line-height: 1.5; }
+.results-dialog textarea { display: block; width: 100%; min-height: 160px; max-height: 45dvh; resize: vertical; padding: 12px; border: 1px solid #ffffff50; border-radius: 6px; background: #121212; color: white; font: 13px/1.5 ui-monospace, monospace; }
+.results-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+@media (max-width: 900px) { .results-controls button, .results-dialog button { min-height: 44px; }.report-device-details input { min-height: 44px; font-size: 16px; } }

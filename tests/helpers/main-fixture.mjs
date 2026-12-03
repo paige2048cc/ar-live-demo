@@ -38,7 +38,7 @@ export async function mainFixture(options = {}) {
     './render.ts': mock({ SceneRenderer: class { canvas = {}; draw() { counts.draws++; }
       clear() { if (options.clearError) throw new Error('Canvas lost'); } } }),
     './views.ts': mock({ ViewPresenter: class { constructor(views) { this.views = views; } present() { counts.copies += this.views.filter(view => !view.enabled || view.enabled()).length; } clear() {} } }),
-    './hud.ts': mock({ DebugHud: class { update() { counts.updates++; } reset() { counts.resets++; } pause() {} } }),
+    './hud.ts': mock({ DebugHud: class { update() { counts.updates++; } reset() { counts.resets++; } pause() {} dispose() {} } }),
     './vision.ts': mock({ VisionError, createVisionPipeline: async () => {
       if (options.initError) throw options.initError;
       return options.initPromise ?? pipeline;

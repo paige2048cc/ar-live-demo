@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { VisionPipeline } from '../src/vision.ts';
+import * as downloadMode from '../src/download-mode.ts';
 import { readExpressions } from '../src/hud.ts';
 
 test('perception retains original landmarks, coefficients and matrix, with monotonic timestamps', () => {
@@ -62,7 +63,8 @@ async function loaderFixture(createTask, fetchModel = async () => ({ ok: true, a
   const entry = new vm.SourceTextModule(ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022,
   } }).outputText, { context, importModuleDynamically: async () => mediapipe });
-  await entry.link(() => config); await entry.evaluate();
+  const modeModule = module(downloadMode);
+  await entry.link(name => name === './download-mode.ts' ? modeModule : config); await entry.evaluate();
   return { create: (signal, measurement) => entry.namespace.createVisionPipeline(signal, (text) => progress.push(text), measurement),
     progress, options, paths, filesets, expire: () => { for (const callback of [...timers.values()]) callback(); } };
 }
@@ -213,5 +215,18 @@ test('measurement records downloads and initialization without changing fetch po
   assert.deepEqual(stages.slice().sort(), ['faceDownload', 'handDownload', 'faceInit', 'handInit'].sort());
   assert.deepEqual(kinds, ['face', 'hand']);
   assert.equal(requests.length, 2); assert.ok(requests.every(request => request.cache === undefined));
+  pipeline.close();
+});
+
+test('cold loading changes only query keys and gives each model attempt fresh wasm URLs', async () => {
+  const fixture = await loaderFixture(() => ({close() {}}));
+  const measurement = {downloadMode: downloadMode.createDownloadMode('?cold=1'), record() {}, captureRuntimeRequests() {}};
+  const pipeline = await fixture.create(new AbortController().signal, measurement);
+  for (const path of fixture.paths.filter(path => path.startsWith('/models/'))) assert.ok(new URL(path, 'https://self.test').searchParams.get('_cold'));
+  assert.notEqual(fixture.filesets[0].wasmBinaryPath, fixture.filesets[1].wasmBinaryPath);
+  for (const files of fixture.filesets) for (const key of ['wasmLoaderPath', 'wasmBinaryPath']) {
+    const url = new URL(files[key], 'https://self.test');
+    assert.equal(url.origin, 'https://self.test'); assert.equal(url.searchParams.get('v'), '1.2.3'); assert.ok(url.searchParams.get('_cold'));
+  }
   pipeline.close();
 });

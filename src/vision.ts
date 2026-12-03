@@ -1,6 +1,7 @@
 import type { FaceLandmarker, FaceLandmarkerOptions, HandLandmarker, HandLandmarkerOptions, NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { ASSET_PATHS, VISION_LOAD_TIMEOUT_MS, VISION_RESOURCE_VERSION } from './config.ts';
 import type { Size } from './crop.ts';
+import { createDownloadMode, coldResourceUrl, taskDownloadMode } from './download-mode.ts';
 import type { StartupMeasurement, StartupSnapshot } from './metrics.ts';
 
 export type Delegate = 'GPU' | 'CPU';
@@ -161,6 +162,7 @@ async function initialize(signal: AbortSignal, progress: ProgressListener, measu
   signal.addEventListener('abort', abortDownloads, { once: true });
   try {
     signal.throwIfAborted();
+    const downloadMode = measurement?.downloadMode ?? createDownloadMode();
     // Start both requests immediately. Handle early rejection while the other file
     // or SDK is still loading; only model initialization remains serialized.
     const download = async (path: string, label: string) => {
@@ -173,8 +175,8 @@ async function initialize(signal: AbortSignal, progress: ProgressListener, measu
       catch (error) { return { error }; }
     };
     progress('Downloading face and hand models…');
-    const faceDownload = download(ASSET_PATHS.faceModel, 'face');
-    const handDownload = download(ASSET_PATHS.handModel, 'hand');
+    const faceDownload = download(coldResourceUrl(ASSET_PATHS.faceModel, downloadMode), 'face');
+    const handDownload = download(coldResourceUrl(ASSET_PATHS.handModel, downloadMode), 'hand');
     progress('Preparing the vision runtime…');
     const { FaceLandmarker, HandLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
     signal.throwIfAborted();
@@ -183,6 +185,10 @@ async function initialize(signal: AbortSignal, progress: ProgressListener, measu
     const files = { ...resolved,
       wasmLoaderPath: versioned(resolved.wasmLoaderPath),
       wasmBinaryPath: versioned(resolved.wasmBinaryPath),
+    };
+    const filesForAttempt = () => {
+      const mode = taskDownloadMode(downloadMode);
+      return { ...files, wasmLoaderPath: coldResourceUrl(files.wasmLoaderPath, mode), wasmBinaryPath: coldResourceUrl(files.wasmBinaryPath, mode) };
     };
     signal.throwIfAborted();
     progress('Loading the face model…');
@@ -197,7 +203,7 @@ async function initialize(signal: AbortSignal, progress: ProgressListener, measu
     });
     const faceStarted = performance.now();
     const face = await withDelegateFallback('face', (delegate) =>
-      FaceLandmarker.createFromOptions(files, options(delegate)), signal, progress);
+      FaceLandmarker.createFromOptions(filesForAttempt(), options(delegate)), signal, progress);
     measurement?.record('faceInit', faceStarted);
     measurement?.captureRuntimeRequests();
     resource.face = face.task;
@@ -210,7 +216,7 @@ async function initialize(signal: AbortSignal, progress: ProgressListener, measu
     });
     const handStarted = performance.now();
     const hand = await withDelegateFallback('hand', (delegate) =>
-      HandLandmarker.createFromOptions(files, handOptions(delegate)), signal, progress);
+      HandLandmarker.createFromOptions(filesForAttempt(), handOptions(delegate)), signal, progress);
     measurement?.record('handInit', handStarted);
     measurement?.captureRuntimeRequests();
     resource.hand = hand.task;

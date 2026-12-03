@@ -1,4 +1,6 @@
-/** Measurement only: never changes fetch policy, resource URLs or initialization order. */
+import { createDownloadMode } from './download-mode.ts';
+
+/** Normal mode observes existing loading; cold mode only changes resource query keys. */
 export const STARTUP_STAGES = {
   wasmDownload: 'Wasm binary fetch', wasmLoaderDownload: 'Wasm loader JS fetch',
   faceDownload: 'Face model fetch', handDownload: 'Hand model fetch',
@@ -15,11 +17,13 @@ export const STARTUP_MILESTONES = {
 export type StartupMilestone = keyof typeof STARTUP_MILESTONES;
 export interface TimingSpan { readonly startMs: number; readonly durationMs: number }
 export interface RuntimeRequest {
-  readonly file: string; readonly kind: 'binary' | 'loader';
+  readonly file: string; readonly kind: 'binary' | 'loader' | 'face-model' | 'hand-model';
+  readonly url: string; readonly cacheHit: 'yes' | 'no' | 'unknown'; readonly responseStatus: number | null;
   readonly startMs: number; readonly durationMs: number;
   readonly transferBytes: number; readonly encodedBytes: number; readonly decodedBytes: number;
 }
 export interface StartupSnapshot {
+  readonly coldMode: boolean;
   readonly schema: 'N1'; readonly startedAt: string; readonly startFromNavigationMs: number;
   readonly status: 'loading' | 'complete' | 'failed' | 'canceled';
   readonly stages: Readonly<Partial<Record<StartupStage, TimingSpan>>>;
@@ -42,6 +46,7 @@ export function requestDuration(requests: readonly RuntimeRequest[]): TimingSpan
 }
 
 export class StartupMeasurement {
+  readonly downloadMode = createDownloadMode();
   private readonly started = performance.now();
   private readonly startedAt = new Date().toISOString();
   private readonly spans: Partial<Record<StartupStage, TimingSpan>> = {};
@@ -68,10 +73,16 @@ export class StartupMeasurement {
       let url: URL;
       try { url = new URL(entry.name); } catch { return []; }
       if (typeof location !== 'undefined' && url.origin !== location.origin) return [];
-      if (entry.startTime < this.started || entry.responseEnd <= 0 || !url.pathname.startsWith('/mediapipe/wasm/')) return [];
-      const kind = url.pathname.endsWith('.wasm') ? 'binary' : url.pathname.endsWith('.js') ? 'loader' : null;
+      if (entry.startTime < this.started || entry.responseEnd <= 0) return [];
+      const kind = url.pathname === '/models/face_landmarker.task' ? 'face-model' :
+        url.pathname === '/models/hand_landmarker.task' ? 'hand-model' :
+        url.pathname.startsWith('/mediapipe/wasm/') ? (url.pathname.endsWith('.wasm') ? 'binary' : url.pathname.endsWith('.js') ? 'loader' : null) : null;
       if (!kind) return [];
-      return [{ file: url.pathname.split('/').at(-1)!, kind, startMs: entry.startTime - this.started,
+      const status = entry.responseStatus || null;
+      const cacheHit = status === 304 || (entry.transferSize === 0 && entry.decodedBodySize > 0) ? 'yes' :
+        entry.transferSize > 0 && ((status !== null && status >= 200 && status < 300) ||
+          (entry.encodedBodySize > 0 && entry.transferSize >= entry.encodedBodySize)) ? 'no' : 'unknown';
+      return [{ file: url.pathname.split('/').at(-1)!, url: url.pathname + url.search, kind, cacheHit, responseStatus: status, startMs: entry.startTime - this.started,
         durationMs: entry.responseEnd - entry.startTime, transferBytes: entry.transferSize,
         encodedBytes: entry.encodedBodySize, decodedBytes: entry.decodedBodySize }];
     });
@@ -89,7 +100,7 @@ export class StartupMeasurement {
 
   snapshot(): StartupSnapshot {
     const firstPaint = performance.getEntriesByType('paint').find(entry => entry.name === 'first-contentful-paint');
-    return { schema: 'N1', startedAt: this.startedAt, startFromNavigationMs: this.started, status: this.status,
+    return { coldMode: this.downloadMode.cold, schema: 'N1', startedAt: this.startedAt, startFromNavigationMs: this.started, status: this.status,
       stages: { ...this.spans }, milestones: { ...this.milestones }, firstContentfulPaintMs: firstPaint?.startTime ?? null,
       runtimeRequests: this.requests.map(request => ({ ...request })),
       runtimeCache: !this.requests.length ? 'unavailable' : this.requests.some(request => request.transferBytes === 0) ?

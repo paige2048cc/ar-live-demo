@@ -1,6 +1,6 @@
 # N1 — Startup measurement protocol
 
-N1 adds measurement only. Camera permission still precedes model startup; model downloads overlap; Face/Hand SDK initialization stays sequential; both models precede visible camera presentation. There is no preload, warmup, deferred hand loading, cache-busting URL, fetch cache override, calibration, simulated activity, or gift behavior change.
+N1 adds measurement only. Camera permission still precedes model startup; model downloads overlap; Face/Hand SDK initialization stays sequential; both models precede visible camera presentation. Normal mode has no preload, warmup, deferred hand loading, cache-busting URL, fetch cache override, calibration, simulated activity, or gift behavior change. The later opt-in cold helper below changes only wasm/model query keys.
 
 ## Read the results
 
@@ -39,3 +39,18 @@ The user currently can operate only the iPhone, without Mac Safari remote Web In
 ## Self-hosting verification
 
 The pinned SDK attempts logging to `odml.pa.googleapis.com`; its installed type definitions have no public disable option. The page now applies `connect-src 'self'; font-src 'self'` before application scripts. This blocks that connection in the browser before an HTTP preflight/body is sent, and prevents external font fetches. Models, wasm/loader JS and TikTok Sans stay same-origin. A CSP-blocked log attempt may appear in DevTools; it is not a successful external request and is not counted as a resource download. This enforces the existing hard constraint rather than optimizing startup.
+
+
+## Measurement helpers: Copy results and cold=1
+
+Open `https://ar-live-demo.vercel.app/?cold=1` to enable **cold download simulation**. The debug panel labels the mode. Each Start attempt gives the two models a new `_cold` query key; each SDK task/delegate initialization gets fresh wasm loader and binary keys. Existing version/hash query parameters stay intact. Normal mode leaves resource URLs unchanged. All paths remain same-origin. The main JS bundle and fonts are not cache-busted.
+
+**This only simulates fresh downloads. It cannot clear browser compilation caches** (including wasm/GPU shader caches), DNS/TLS state or CDN caches. It is not the DevTools Disable cache protocol and must be recorded separately. Remove `cold=1` to return to normal mode.
+
+In Debug panel, **Copy results** creates a plain-text snapshot of this run: device/OS/browser fields, viewport, delegates, cache evidence, measurement/export UTC times, mode, startup stages and milestones, current FPS/model times/camera/crop/counts/handedness/displayed expressions, plus raw startup timing/resource data. It does not export video or raw landmark arrays. Successful clipboard writes show **Copied**.
+
+Open **Device details** before copying to correct the exact device model, OS and browser version. Browsers often expose only “iPhone” or reduce macOS/Chrome version strings. Defaults are explicitly browser-reported; the page does not invent an exact model. The copied viewport is the actual CSS viewport at copy time, not an assumption about the device's physical resolution.
+
+If Clipboard API is absent or rejects the write (including iOS Safari permission/activation failures), a modal shows the same frozen text in a readonly selectable textarea. **Select all** highlights the entire result; copy it using the browser's native Copy command. No legacy copy API is used and failed writes never show Copied. Actual iPhone Safari behavior remains a device acceptance item; the API-unavailable path was verified in a desktop browser with a 390×844 viewport and a temporary test fixture.
+
+Cache hit is reported as **Yes / No / Mixed / Unknown**, based on recorded model and wasm/loader requests: 304 responses or zero transfer bytes with a nonempty body indicate reuse; successful network body transfers indicate downloads. Missing/insufficient browser evidence stays Unknown. This is browser-resource evidence, not a statement about Vercel edge caches. The former `runtimeRequests` field now also contains model request entries; wasm stage aggregates still filter only binary/loader kinds.

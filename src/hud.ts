@@ -1,5 +1,8 @@
 import type { PerceptionResult } from './vision.ts';
 import type { CropRegion } from './crop.ts';
+import { ResultsControls } from './results-controls.ts';
+import { cacheSummary } from './results.ts';
+import { createDownloadMode } from './download-mode.ts';
 import { STARTUP_STAGES, STARTUP_MILESTONES, type StartupSnapshot } from './metrics.ts';
 
 const expressionLabels = ['jawOpen', 'mouthSmile', 'eyeBlinkLeft', 'eyeBlinkRight', 'browInnerUp', 'mouthPucker'] as const;
@@ -61,11 +64,16 @@ export class DebugHud {
   private readonly fps = new FrameRateWindow();
   private lastUpdate = -Infinity;
   private lastCounts = '';
+  private readonly results: ResultsControls;
+  private latest: { frame: PerceptionResult; crop: CropRegion; fps: number | null; expressions: Readonly<Record<string, number>> | null } | null = null;
 
   constructor(container: HTMLElement) {
     const prefix = `hud-${DebugHud.nextId++}`;
     container.innerHTML = `
       <div class="hud-heading"><h2>Tracking diagnostics</h2><span data-stat="delegate">—</span></div>
+      <div class="results-controls"><button type="button" data-copy-results>Copy results</button><span data-copy-status role="status" aria-live="polite"></span></div>
+      <p class="measurement-mode" data-measurement-mode>${createDownloadMode().cold ? 'Cold download mode ON (?cold=1)' : 'Normal download mode'}</p>
+      <details class="report-device-details"><summary>Device details</summary><label>Device model<input type="text" data-report-device autocomplete="off"></label><label>OS and version<input type="text" data-report-os autocomplete="off"></label><label>Browser and version<input type="text" data-report-browser autocomplete="off"></label><p>Browser-reported values may be reduced. Enter your exact model and versions if needed.</p></details>
       <dl class="hud-summary">${statLabels.map(([name, label]) =>
         `<div><dt>${label}</dt><dd data-stat="${name}">—</dd></div>`).join('')}</dl>
       <p class="handedness"><span>Handedness</span> <output data-stat="handedness">—</output></p>
@@ -76,7 +84,7 @@ export class DebugHud {
       <section class="startup-diagnostics" aria-label="Startup timings"><h3>Startup timings · N1</h3><p data-startup="status">Waiting for a run</p>
         <dl>${Object.entries(STARTUP_STAGES).map(([key, label]) => `<div><dt>${label}</dt><dd data-startup="${key}">—</dd></div>`).join('')}</dl>
         <h3>Startup milestones</h3><dl><div><dt>Page first contentful paint</dt><dd data-startup="pagePaint">—</dd></div>${Object.entries(STARTUP_MILESTONES).map(([key, label]) => `<div><dt>${label}</dt><dd data-startup="${key}">—</dd></div>`).join('')}</dl>
-        <p data-startup="cache">Resource transfer data unavailable</p><p class="startup-note">Use DevTools Disable cache before reloading. This page cannot verify that setting. Initialization includes runtime loading; stages overlap.</p>
+        <p data-startup="cache">Resource transfer data unavailable</p><p class="startup-note">Use DevTools Disable cache before reloading. This page cannot verify that setting. Cold mode simulates fresh downloads only; browser compilation caches are not cleared. Initialization includes runtime loading; stages overlap.</p>
       </section>`;
     function element<T extends HTMLElement>(selector: string): T {
       const found = container.querySelector<T>(selector);
@@ -88,6 +96,8 @@ export class DebugHud {
     this.delegate = element('[data-stat="delegate"]');
     this.handedness = element('[data-stat="handedness"]');
     this.startupFields = new Map(['status', 'pagePaint', 'cache', ...Object.keys(STARTUP_STAGES), ...Object.keys(STARTUP_MILESTONES)].map(key => [key, element(`[data-startup="${key}"]`)]));
+    this.results = new ResultsControls(container, () => this.latest ? { ...this.latest,
+      viewport: { width: window.innerWidth, height: window.innerHeight } } : null);
     this.fields = expressionLabels.map((name) => ({ name,
       value: element(`[data-expression="${name}"]`), meter: element<HTMLMeterElement>(`#${prefix}-expression-${name}`),
     }));
@@ -96,6 +106,7 @@ export class DebugHud {
   update(frame: PerceptionResult, crop: CropRegion, visible = true): void {
     // Count every processed frame even when the panel is hidden; never count rAF-only ticks.
     const fps = this.fps.sample(frame.timestampMs);
+    this.latest = { frame, crop, fps, expressions: readExpressions(frame) };
     if (!visible) return;
     const counts = `${frame.faceCount}:${frame.handCount}`;
     if (frame.timestampMs - this.lastUpdate < 100 && this.lastCounts === counts) return;
@@ -130,7 +141,7 @@ export class DebugHud {
     for (const key of Object.keys(STARTUP_MILESTONES) as (keyof typeof STARTUP_MILESTONES)[]) write(key, duration(snapshot.milestones[key]));
     write('status', `Run ${snapshot.startedAt} · ${snapshot.status}`);
     write('pagePaint', duration(snapshot.firstContentfulPaintMs));
-    write('cache', `${snapshot.runtimeCache} · ${snapshot.runtimeRequests.length} runtime requests`);
+    write('cache', `Cache hit: ${cacheSummary(snapshot)} · ${snapshot.runtimeRequests.length} resource requests`);
   }
 
   pause(): void {
@@ -139,9 +150,12 @@ export class DebugHud {
     this.stats.fps.textContent = '—';
   }
 
+  dispose(): void { this.results.dispose(); }
+
   reset(): void {
     this.pause();
     this.lastCounts = '';
+    this.latest = null; this.results.reset();
     for (const element of Object.values(this.stats)) element.textContent = '—';
     this.delegate.textContent = this.handedness.textContent = '—';
     for (const node of this.startupFields.values()) node.textContent = '—';

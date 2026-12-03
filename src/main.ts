@@ -169,6 +169,6 @@ video.addEventListener('error', () => { if (stream) fail(new CameraError('interr
 
 // Also covers back/forward cache: return to an explicit Start action.
 window.addEventListener('pagehide', () => { stop(); setState('idle'); });
-if (import.meta.hot) import.meta.hot.dispose(() => { stop(); ui.dispose(); });
+if (import.meta.hot) import.meta.hot.dispose(() => { stop(); for (const hud of huds) hud.dispose(); ui.dispose(); });
 const availabilityError = getCameraAvailabilityError();
 if (availabilityError) setState('error', availabilityError.message);

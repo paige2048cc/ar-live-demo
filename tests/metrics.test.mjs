@@ -69,7 +69,7 @@ test('first inference timing stays frozen while later frame timing continues to 
 
 test('HUD displays startup measurements from perception, with unavailable fields shown as dashes', () => {
   const fields = new Map();
-  const container = {innerHTML: '', querySelector(selector) { if (!fields.has(selector)) fields.set(selector, {textContent: '', value: 0}); return fields.get(selector); }};
+  const container = {innerHTML: '', querySelector(selector) { if (!fields.has(selector)) fields.set(selector, {textContent: '', value: 0, addEventListener() {}}); return fields.get(selector); }};
   const hud = new DebugHud(container);
   hud.update({timestampMs: 1, sourceSize: {width: 1280, height: 720}, hasFace: false, faceCount: 0, handCount: 0, hands: [], faceBlendshapes: [],
     timings: {faceMs: 3, handMs: 5}, delegates: {face: 'GPU', hand: 'CPU'},

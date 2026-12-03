@@ -22,7 +22,7 @@ test('FPS is the last-second processed-frame rate, not an average of instantaneo
 test('diagnostics stay accurate while hidden and report both models, resolution, crop and handedness', () => {
   const elements = new Map();
   const container = { innerHTML: '', querySelector(selector) {
-    if (!elements.has(selector)) elements.set(selector, { textContent: '', value: 0 });
+    if (!elements.has(selector)) elements.set(selector, { textContent: '', value: 0, addEventListener() {} });
     return elements.get(selector);
   } };
   const hud = new DebugHud(container);
