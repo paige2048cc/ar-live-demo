@@ -213,3 +213,12 @@ figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap
   .face-message { bottom: 35%; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+
+.startup-diagnostics { border-top: 1px solid #ffffff3b; margin-top: 16px; padding-top: 8px; }
+.startup-diagnostics h3 { font-size: 11px; font-weight: 600; margin: 10px 0; }
+.startup-diagnostics dl { display: flex; flex-direction: column; gap: 9px; }
+.startup-diagnostics dl > div { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+.startup-diagnostics dt { color: var(--color-overlay-secondary); min-width: 0; }
+.startup-diagnostics dd { flex-shrink: 0; margin: 0; text-align: right; }
+.startup-diagnostics p { line-height: 1.5; overflow-wrap: anywhere; }
+.startup-note { color: var(--color-overlay-secondary); }

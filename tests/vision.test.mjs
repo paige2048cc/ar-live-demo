@@ -63,7 +63,7 @@ async function loaderFixture(createTask, fetchModel = async () => ({ ok: true, a
     module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022,
   } }).outputText, { context, importModuleDynamically: async () => mediapipe });
   await entry.link(() => config); await entry.evaluate();
-  return { create: (signal) => entry.namespace.createVisionPipeline(signal, (text) => progress.push(text)),
+  return { create: (signal, measurement) => entry.namespace.createVisionPipeline(signal, (text) => progress.push(text), measurement),
     progress, options, paths, filesets, expire: () => { for (const callback of [...timers.values()]) callback(); } };
 }
 
@@ -198,5 +198,20 @@ test('model downloads overlap while SDK initialization stays sequential and uses
     assert.equal(files.wasmLoaderPath, '/mediapipe/wasm/vision_wasm_internal.js?v=1.2.3');
     assert.equal(files.wasmBinaryPath, '/mediapipe/wasm/vision_wasm_internal.wasm?v=1.2.3');
   }
+  pipeline.close();
+});
+
+
+test('measurement records downloads and initialization without changing fetch policy or task order', async () => {
+  const stages = [], kinds = [], requests = [];
+  const fixture = await loaderFixture((options, kind) => { kinds.push(kind); return {close() {}}; }, async (path, init) => {
+    requests.push({path, cache: init.cache});
+    return {ok: true, arrayBuffer: async () => Uint8Array.from([0, 0, 0x50, 0x4b, 3, 4, 0, 0]).buffer};
+  });
+  const measurement = {record(key) {stages.push(key);}, captureRuntimeRequests() {}};
+  const pipeline = await fixture.create(new AbortController().signal, measurement);
+  assert.deepEqual(stages.slice().sort(), ['faceDownload', 'handDownload', 'faceInit', 'handInit'].sort());
+  assert.deepEqual(kinds, ['face', 'hand']);
+  assert.equal(requests.length, 2); assert.ok(requests.every(request => request.cache === undefined));
   pipeline.close();
 });

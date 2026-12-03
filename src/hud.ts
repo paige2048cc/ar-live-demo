@@ -1,5 +1,6 @@
 import type { PerceptionResult } from './vision.ts';
 import type { CropRegion } from './crop.ts';
+import { STARTUP_STAGES, STARTUP_MILESTONES, type StartupSnapshot } from './metrics.ts';
 
 const expressionLabels = ['jawOpen', 'mouthSmile', 'eyeBlinkLeft', 'eyeBlinkRight', 'browInnerUp', 'mouthPucker'] as const;
 type ExpressionName = typeof expressionLabels[number];
@@ -55,6 +56,7 @@ export class DebugHud {
   private readonly stats: Record<StatName, HTMLElement>;
   private readonly delegate: HTMLElement;
   private readonly handedness: HTMLElement;
+  private readonly startupFields: Map<string, HTMLElement>;
   private readonly fields: { name: ExpressionName; value: HTMLElement; meter: HTMLMeterElement }[];
   private readonly fps = new FrameRateWindow();
   private lastUpdate = -Infinity;
@@ -70,7 +72,12 @@ export class DebugHud {
       <p class="hand-legend"><span class="left-hand-key">Left</span><span class="right-hand-key">Right</span><span>Your hands, before mirroring.</span></p>
       <div class="expression-list">${expressionLabels.map((name) => `
         <div class="expression-row"><label for="${prefix}-expression-${name}">${name === 'mouthSmile' ? 'mouthSmile (avg)' : name}</label><output data-expression="${name}">—</output><meter id="${prefix}-expression-${name}" min="0" max="1" value="0"></meter></div>
-      `).join('')}</div>`;
+      `).join('')}</div>
+      <section class="startup-diagnostics" aria-label="Startup timings"><h3>Startup timings · N1</h3><p data-startup="status">Waiting for a run</p>
+        <dl>${Object.entries(STARTUP_STAGES).map(([key, label]) => `<div><dt>${label}</dt><dd data-startup="${key}">—</dd></div>`).join('')}</dl>
+        <h3>Startup milestones</h3><dl><div><dt>Page first contentful paint</dt><dd data-startup="pagePaint">—</dd></div>${Object.entries(STARTUP_MILESTONES).map(([key, label]) => `<div><dt>${label}</dt><dd data-startup="${key}">—</dd></div>`).join('')}</dl>
+        <p data-startup="cache">Resource transfer data unavailable</p><p class="startup-note">Use DevTools Disable cache before reloading. This page cannot verify that setting. Initialization includes runtime loading; stages overlap.</p>
+      </section>`;
     function element<T extends HTMLElement>(selector: string): T {
       const found = container.querySelector<T>(selector);
       if (!found) throw new Error(`Missing debug field: ${selector}`);
@@ -80,6 +87,7 @@ export class DebugHud {
       element(`[data-stat="${name}"]`)])) as Record<StatName, HTMLElement>;
     this.delegate = element('[data-stat="delegate"]');
     this.handedness = element('[data-stat="handedness"]');
+    this.startupFields = new Map(['status', 'pagePaint', 'cache', ...Object.keys(STARTUP_STAGES), ...Object.keys(STARTUP_MILESTONES)].map(key => [key, element(`[data-startup="${key}"]`)]));
     this.fields = expressionLabels.map((name) => ({ name,
       value: element(`[data-expression="${name}"]`), meter: element<HTMLMeterElement>(`#${prefix}-expression-${name}`),
     }));
@@ -92,6 +100,7 @@ export class DebugHud {
     const counts = `${frame.faceCount}:${frame.handCount}`;
     if (frame.timestampMs - this.lastUpdate < 100 && this.lastCounts === counts) return;
     this.lastUpdate = frame.timestampMs;
+    if (frame.startup) this.updateStartup(frame.startup);
     this.lastCounts = counts;
     this.delegate.textContent = `Face ${frame.delegates.face} · Hand ${frame.delegates.hand}`;
     this.stats.fps.textContent = fps === null ? '—' : fps.toFixed(1);
@@ -111,6 +120,19 @@ export class DebugHud {
     }
   }
 
+  private updateStartup(snapshot: StartupSnapshot): void {
+    const write = (key: string, value: string): void => {
+      const node = this.startupFields.get(key);
+      if (node && node.textContent !== value) node.textContent = value;
+    };
+    const duration = (value: number | undefined | null): string => value == null ? '—' : `${value.toFixed(1)} ms`;
+    for (const key of Object.keys(STARTUP_STAGES) as (keyof typeof STARTUP_STAGES)[]) write(key, duration(snapshot.stages[key]?.durationMs));
+    for (const key of Object.keys(STARTUP_MILESTONES) as (keyof typeof STARTUP_MILESTONES)[]) write(key, duration(snapshot.milestones[key]));
+    write('status', `Run ${snapshot.startedAt} · ${snapshot.status}`);
+    write('pagePaint', duration(snapshot.firstContentfulPaintMs));
+    write('cache', `${snapshot.runtimeCache} · ${snapshot.runtimeRequests.length} runtime requests`);
+  }
+
   pause(): void {
     this.fps.reset();
     this.lastUpdate = -Infinity;
@@ -122,6 +144,7 @@ export class DebugHud {
     this.lastCounts = '';
     for (const element of Object.values(this.stats)) element.textContent = '—';
     this.delegate.textContent = this.handedness.textContent = '—';
+    for (const node of this.startupFields.values()) node.textContent = '—';
     for (const { value, meter } of this.fields) { value.textContent = '—'; meter.value = 0; }
   }
 }

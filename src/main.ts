@@ -5,11 +5,19 @@ import { createCameraLayout, type AppState } from './layout.ts';
 import { SceneRenderer } from './render.ts';
 import { ViewPresenter } from './views.ts';
 import { DebugHud } from './hud.ts';
+import { StartupMeasurement } from './metrics.ts';
 import { createVisionPipeline, VisionError, type VisionPipeline } from './vision.ts';
 
 const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('Application container is missing.');
-const ui = createCameraLayout(root);
+let measurement: StartupMeasurement | null = null;
+let firstPresented = false;
+const ui = createCameraLayout(root, () => {
+  const current = measurement;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (current && current === measurement) { current.mark('liveRoomVisible'); current.logReport(); }
+  }));
+});
 const huds = ui.hudContainers.map((container) => new DebugHud(container));
 // Keep the full camera input attached for Safari; only the canvas is visible.
 const video = document.createElement('video');
@@ -39,6 +47,7 @@ function pauseLoop(): void {
 }
 
 function stop(): void {
+  measurement?.finish('canceled');
   pending?.abort();
   pending = null;
   pauseLoop();
@@ -55,6 +64,7 @@ function stop(): void {
 }
 
 function fail(error: unknown): void {
+  measurement?.finish('failed');
   stop();
   setState('error', error instanceof Error ? error.message : 'The preview could not be displayed. Try again.');
 }
@@ -73,6 +83,11 @@ function tick(timestampMs: number): void {
         const perception = vision.detect(video, timestampMs);
         const crop = renderer.draw(video, ui.getViewportSize(), perception, ui.landmarks.checked);
         presenter.present(renderer.canvas);
+        if (!firstPresented) {
+          firstPresented = true;
+          measurement?.mark('cameraVisible');
+          measurement?.logReport();
+        }
         ui.setTracking(perception);
         for (const hud of huds) hud.update(perception, crop, ui.debug.checked);
       }
@@ -90,6 +105,9 @@ function resumeLoop(): void {
 
 async function start(): Promise<void> {
   if (state === 'loading' || state === 'running' || state === 'paused') return;
+  measurement = new StartupMeasurement();
+  firstPresented = false;
+  const currentMeasurement = measurement;
   const attempt = new AbortController();
   pending = attempt;
   setState('loading');
@@ -97,6 +115,7 @@ async function start(): Promise<void> {
     const opened = await startCamera(video, attempt.signal);
     if (attempt.signal.aborted) { stopCamera(video, opened); return; }
     stream = opened;
+    currentMeasurement.mark('cameraReady');
     for (const track of stream.getVideoTracks()) {
       track.addEventListener('ended', () => {
         if (stream === opened) fail(new CameraError('interrupted'));
@@ -104,7 +123,7 @@ async function start(): Promise<void> {
     }
     const initialized = await createVisionPipeline(attempt.signal, (message) => {
       if (!attempt.signal.aborted) ui.setProgress(message);
-    });
+    }, currentMeasurement);
     if (attempt.signal.aborted) { initialized.close(); return; }
     vision = initialized;
     renderer ??= new SceneRenderer();

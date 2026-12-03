@@ -57,7 +57,7 @@ function viewMarkup(role: 'audience' | 'host'): string {
   </figure>`;
 }
 
-export function createCameraLayout(root: HTMLElement) {
+export function createCameraLayout(root: HTMLElement, onRoomEntered?: () => void) {
   const mobile = window.matchMedia('(max-width: 900px)');
   root.style.setProperty('--phone-ratio', String(DESKTOP_PHONE_ASPECT_RATIO));
   root.innerHTML = `<header class="page-header"><a class="wordmark" href="/" aria-label="AR Live home"><span class="brand-note" aria-hidden="true">♪</span> AR Live<span class="demo-tag">DEMO</span></a><span class="header-note">Live interaction studio</span></header>
@@ -89,7 +89,11 @@ export function createCameraLayout(root: HTMLElement) {
   };
   const updateHudVisibility = (): void => { for (const node of hudContainers) node.hidden = !active || !debug.checked; };
   const closePanel = (): void => { if (dialog.open) dialog.close(); };
-  const setEntered = (value: boolean): void => { entered = value; root.dataset.room = value ? 'live' : 'preview'; closePanel(); };
+  const setEntered = (value: boolean): void => {
+    const entering = value && !entered;
+    entered = value; root.dataset.room = value ? 'live' : 'preview'; closePanel();
+    if (entering) onRoomEntered?.();
+  };
   function positionPanel(): void {
     const bounds = (mobile.matches ? hostViewport : audienceViewport).getBoundingClientRect();
     root.style.setProperty('--sheet-left', `${bounds.left}px`);

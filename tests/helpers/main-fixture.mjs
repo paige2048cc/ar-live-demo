@@ -29,6 +29,7 @@ export async function mainFixture(options = {}) {
     for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
   }, { context });
   const modules = {
+    './metrics.ts': mock({ StartupMeasurement: class { record() {} mark() {} finish() {} logReport() {} } }),
     './style.css': mock({}), './config.ts': mock({ FRAME_STALL_TIMEOUT_MS: 10000 }),
     './camera.ts': mock({ CameraError, toCameraError, getCameraAvailabilityError: () => options.unavailable ?? null,
       startCamera: async () => { counts.starts++; if (options.cameraError) throw options.cameraError; return stream; },

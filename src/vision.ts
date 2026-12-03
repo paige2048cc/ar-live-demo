@@ -1,6 +1,7 @@
 import type { FaceLandmarker, FaceLandmarkerOptions, HandLandmarker, HandLandmarkerOptions, NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { ASSET_PATHS, VISION_LOAD_TIMEOUT_MS, VISION_RESOURCE_VERSION } from './config.ts';
 import type { Size } from './crop.ts';
+import type { StartupMeasurement, StartupSnapshot } from './metrics.ts';
 
 export type Delegate = 'GPU' | 'CPU';
 export interface TransformationMatrix {
@@ -17,6 +18,7 @@ export interface HandObservation {
 /** Original, unmirrored, uncropped model coordinates. No drawing decisions here. */
 export interface PerceptionResult {
   readonly timestampMs: number;
+  readonly startup?: StartupSnapshot | undefined;
   readonly sourceSize: Size;
   readonly faceLandmarks: readonly (readonly NormalizedLandmark[])[];
   readonly faceBlendshapes: readonly Readonly<Record<string, number>>[];
@@ -42,11 +44,14 @@ export class VisionPipeline {
   private readonly hand: HandLandmarker;
   private lastTimestampMs = -1;
   private closed = false;
+  private firstFrame = true;
+  private readonly measurement: StartupMeasurement | undefined;
 
-  constructor(face: FaceLandmarker, hand: HandLandmarker, delegates: PerceptionResult['delegates']) {
+  constructor(face: FaceLandmarker, hand: HandLandmarker, delegates: PerceptionResult['delegates'], measurement?: StartupMeasurement) {
     this.face = face;
     this.hand = hand;
     this.delegates = delegates;
+    this.measurement = measurement;
   }
 
   detect(video: HTMLVideoElement, timestampMs: number): PerceptionResult {
@@ -60,14 +65,25 @@ export class VisionPipeline {
     catch (error) {
       throw new VisionError('Face tracking could not process this frame. Stop and start the camera to retry.', error);
     }
-    const faceMs = performance.now() - started;
+    const faceEnded = performance.now();
+    const faceMs = faceEnded - started;
     const handStarted = performance.now();
     let handResult;
     try { handResult = this.hand.detectForVideo(video, timestamp); }
     catch (error) {
       throw new VisionError('Hand tracking could not process this frame. Stop and start the camera to retry.', error);
     }
-    const handMs = performance.now() - handStarted;
+    const handEnded = performance.now();
+    const handMs = handEnded - handStarted;
+    if (this.firstFrame) {
+      this.firstFrame = false;
+      this.measurement?.record('firstFaceInference', started, faceEnded);
+      this.measurement?.record('firstHandInference', handStarted, handEnded);
+      this.measurement?.record('firstFrameInference', started, handEnded);
+      this.measurement?.mark('faceReady', faceEnded);
+      this.measurement?.mark('handReady', handEnded);
+      this.measurement?.captureRuntimeRequests();
+    }
     const hands: HandObservation[] = handResult.landmarks.map((landmarks, index) => {
       const category = handResult.handedness[index]?.[0];
       const label = category?.categoryName;
@@ -76,7 +92,7 @@ export class VisionPipeline {
     });
     const faceCount = result.faceLandmarks.length;
     return {
-      timestampMs: timestamp,
+      timestampMs: timestamp, startup: this.measurement?.snapshot(),
       sourceSize: { width: video.videoWidth, height: video.videoHeight },
       faceLandmarks: result.faceLandmarks,
       faceBlendshapes: result.faceBlendshapes.map(({ categories }) =>
@@ -102,13 +118,13 @@ let initializationTail: Promise<void> = Promise.resolve();
 let awaitingRuntimeRecovery = false;
 
 /** Serialize initialization so cancel/retry cannot overlap global wasm loaders. */
-export function createVisionPipeline(signal: AbortSignal, progress: ProgressListener): Promise<VisionPipeline> {
+export function createVisionPipeline(signal: AbortSignal, progress: ProgressListener, measurement?: StartupMeasurement): Promise<VisionPipeline> {
   if (signal.aborted) return Promise.reject(new DOMException('Tracking initialization canceled.', 'AbortError'));
   if (awaitingRuntimeRecovery) return Promise.reject(new VisionError('The vision runtime is still resetting. Reload this page before trying again.'));
   const controller = new AbortController();
   let expired = false;
   let timeout: ReturnType<typeof setTimeout>;
-  const operation = initializationTail.then(() => initialize(controller.signal, progress));
+  const operation = initializationTail.then(() => initialize(controller.signal, progress, measurement));
   // The underlying SDK cannot always cancel wasm initialization. Keep it serialized
   // even if the UI's bounded wait ends, and release any task that arrives late.
   initializationTail = operation.then(() => {}, () => {});
@@ -138,7 +154,7 @@ export function createVisionPipeline(signal: AbortSignal, progress: ProgressList
   });
 }
 
-async function initialize(signal: AbortSignal, progress: ProgressListener): Promise<VisionPipeline> {
+async function initialize(signal: AbortSignal, progress: ProgressListener, measurement?: StartupMeasurement): Promise<VisionPipeline> {
   const resource: { face: FaceLandmarker | null; hand: HandLandmarker | null } = { face: null, hand: null };
   const downloads = new AbortController();
   const abortDownloads = (): void => downloads.abort();
@@ -148,7 +164,12 @@ async function initialize(signal: AbortSignal, progress: ProgressListener): Prom
     // Start both requests immediately. Handle early rejection while the other file
     // or SDK is still loading; only model initialization remains serialized.
     const download = async (path: string, label: string) => {
-      try { return { bytes: await loadModel(path, label, downloads.signal, () => {}) }; }
+      const started = performance.now();
+      try {
+        const bytes = await loadModel(path, label, downloads.signal, () => {});
+        measurement?.record(label === 'face' ? 'faceDownload' : 'handDownload', started);
+        return { bytes };
+      }
       catch (error) { return { error }; }
     };
     progress('Downloading face and hand models…');
@@ -174,8 +195,11 @@ async function initialize(signal: AbortSignal, progress: ProgressListener): Prom
       runningMode: 'VIDEO', numFaces: 1,
       outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true,
     });
+    const faceStarted = performance.now();
     const face = await withDelegateFallback('face', (delegate) =>
       FaceLandmarker.createFromOptions(files, options(delegate)), signal, progress);
+    measurement?.record('faceInit', faceStarted);
+    measurement?.captureRuntimeRequests();
     resource.face = face.task;
     progress('Loading the hand model…');
     const handFile = await handDownload;
@@ -184,11 +208,14 @@ async function initialize(signal: AbortSignal, progress: ProgressListener): Prom
     const handOptions = (delegate: Delegate): HandLandmarkerOptions => ({
       baseOptions: { modelAssetBuffer: handBuffer, delegate }, runningMode: 'VIDEO', numHands: 2,
     });
+    const handStarted = performance.now();
     const hand = await withDelegateFallback('hand', (delegate) =>
       HandLandmarker.createFromOptions(files, handOptions(delegate)), signal, progress);
+    measurement?.record('handInit', handStarted);
+    measurement?.captureRuntimeRequests();
     resource.hand = hand.task;
     signal.throwIfAborted();
-    return new VisionPipeline(resource.face, resource.hand, { face: face.delegate, hand: hand.delegate });
+    return new VisionPipeline(resource.face, resource.hand, { face: face.delegate, hand: hand.delegate }, measurement);
   } catch (error) {
     closeTask(resource.hand);
     closeTask(resource.face);
