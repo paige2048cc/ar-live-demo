@@ -81,7 +81,7 @@ export class DebugHud {
       <div class="expression-list">${expressionLabels.map((name) => `
         <div class="expression-row"><label for="${prefix}-expression-${name}">${name === 'mouthSmile' ? 'mouthSmile (avg)' : name}</label><output data-expression="${name}">—</output><meter id="${prefix}-expression-${name}" min="0" max="1" value="0"></meter></div>
       `).join('')}</div>
-      <section class="startup-diagnostics" aria-label="Startup timings"><h3>Startup timings · N1</h3><p data-startup="status">Waiting for a run</p>
+      <section class="startup-diagnostics" aria-label="Startup timings"><h3>Startup timings</h3><p data-startup="status">Waiting for a run</p>
         <dl>${Object.entries(STARTUP_STAGES).map(([key, label]) => `<div><dt>${label}</dt><dd data-startup="${key}">—</dd></div>`).join('')}</dl>
         <h3>Startup milestones</h3><dl><div><dt>Page first contentful paint</dt><dd data-startup="pagePaint">—</dd></div>${Object.entries(STARTUP_MILESTONES).map(([key, label]) => `<div><dt>${label}</dt><dd data-startup="${key}">—</dd></div>`).join('')}</dl>
         <p data-startup="cache">Resource transfer data unavailable</p><p class="startup-note">Use DevTools Disable cache before reloading. This page cannot verify that setting. Cold mode simulates fresh downloads only; browser compilation caches are not cleared. Initialization includes runtime loading; stages overlap.</p>
@@ -113,10 +113,10 @@ export class DebugHud {
     this.lastUpdate = frame.timestampMs;
     if (frame.startup) this.updateStartup(frame.startup);
     this.lastCounts = counts;
-    this.delegate.textContent = `Face ${frame.delegates.face} · Hand ${frame.delegates.hand}`;
+    this.delegate.textContent = `Face ${frame.delegates.face ?? 'Loading'} · Hand ${frame.delegates.hand ?? 'Not ready'}`;
     this.stats.fps.textContent = fps === null ? '—' : fps.toFixed(1);
-    this.stats.faceTime.textContent = `${frame.timings.faceMs.toFixed(1)} ms`;
-    this.stats.handTime.textContent = `${frame.timings.handMs.toFixed(1)} ms`;
+    this.stats.faceTime.textContent = frame.timings.faceMs === null ? '—' : `${frame.timings.faceMs.toFixed(1)} ms`;
+    this.stats.handTime.textContent = frame.timings.handMs === null ? '—' : `${frame.timings.handMs.toFixed(1)} ms`;
     this.stats.faceCount.textContent = String(frame.faceCount);
     this.stats.handCount.textContent = String(frame.handCount);
     const dimension = (value: number): string => Number.isInteger(value) ? String(value) : value.toFixed(1);

@@ -48,7 +48,7 @@ export function formatResults(input: ReportInput): string {
     `Operating system: ${environment.os.trim() || 'Not provided'}`,
     `Browser version: ${environment.browser.trim() || 'Not provided'}`,
     `Viewport: ${viewport.width} x ${viewport.height} CSS px (at copy time)`,
-    `Delegate: Face ${frame.delegates.face}; Hand ${frame.delegates.hand}`,
+    `Delegate: Face ${frame.delegates.face ?? 'Not ready'}; Hand ${frame.delegates.hand ?? 'Not ready'}`,
     `Cache hit: ${cacheSummary(startup)}`,
     `Measurement time: ${startup?.startedAt ?? 'Unavailable'} (UTC)`,
     `Export time: ${exportedAt} (UTC)`,

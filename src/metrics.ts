@@ -6,13 +6,13 @@ export const STARTUP_STAGES = {
   faceDownload: 'Face model fetch', handDownload: 'Hand model fetch',
   faceInit: 'Face initialization', handInit: 'Hand initialization',
   firstFaceInference: 'First face inference', firstHandInference: 'First hand inference',
-  firstFrameInference: 'First frame inference',
+  firstFrameInference: 'First AI frame inference',
 } as const;
 export type StartupStage = keyof typeof STARTUP_STAGES;
 export const STARTUP_MILESTONES = {
   cameraReady: 'Start → camera ready', cameraVisible: 'Start → camera presented',
   faceReady: 'Start → first face inference', handReady: 'Start → first hand inference',
-  liveRoomVisible: 'Start → LIVE room presented',
+  liveRoomVisible: 'Enter LIVE → room presented',
 } as const;
 export type StartupMilestone = keyof typeof STARTUP_MILESTONES;
 export interface TimingSpan { readonly startMs: number; readonly durationMs: number }
@@ -24,7 +24,7 @@ export interface RuntimeRequest {
 }
 export interface StartupSnapshot {
   readonly coldMode: boolean;
-  readonly schema: 'N1'; readonly startedAt: string; readonly startFromNavigationMs: number;
+  readonly schema: 'N1' | 'N2'; readonly startedAt: string; readonly startFromNavigationMs: number;
   readonly status: 'loading' | 'complete' | 'failed' | 'canceled';
   readonly stages: Readonly<Partial<Record<StartupStage, TimingSpan>>>;
   readonly milestones: Readonly<Partial<Record<StartupMilestone, number>>>;
@@ -48,6 +48,7 @@ export function requestDuration(requests: readonly RuntimeRequest[]): TimingSpan
 export class StartupMeasurement {
   readonly downloadMode = createDownloadMode();
   private readonly started = performance.now();
+  private resourceWindowStart = this.started;
   private readonly startedAt = new Date().toISOString();
   private readonly spans: Partial<Record<StartupStage, TimingSpan>> = {};
   private readonly milestones: Partial<Record<StartupMilestone, number>> = {};
@@ -64,7 +65,13 @@ export class StartupMeasurement {
   mark(milestone: StartupMilestone, at = performance.now()): void {
     if (this.milestones[milestone] !== undefined || this.status === 'failed' || this.status === 'canceled') return;
     this.milestones[milestone] = at - this.started;
-    if (milestone === 'cameraVisible') this.status = 'complete';
+    if (this.milestones.cameraVisible !== undefined && this.milestones.faceReady !== undefined && this.milestones.handReady !== undefined) this.status = 'complete';
+  }
+
+  includePreload(started: number): void { this.resourceWindowStart = Math.min(this.resourceWindowStart, started); }
+  recordRoomPresentation(enteredAt: number, presentedAt = performance.now()): void {
+    if (this.milestones.liveRoomVisible !== undefined || presentedAt < enteredAt) return;
+    this.milestones.liveRoomVisible = presentedAt - enteredAt;
   }
 
   captureRuntimeRequests(): void {
@@ -73,7 +80,7 @@ export class StartupMeasurement {
       let url: URL;
       try { url = new URL(entry.name); } catch { return []; }
       if (typeof location !== 'undefined' && url.origin !== location.origin) return [];
-      if (entry.startTime < this.started || entry.responseEnd <= 0) return [];
+      if (entry.startTime < this.resourceWindowStart || entry.responseEnd <= 0) return [];
       const kind = url.pathname === '/models/face_landmarker.task' ? 'face-model' :
         url.pathname === '/models/hand_landmarker.task' ? 'hand-model' :
         url.pathname.startsWith('/mediapipe/wasm/') ? (url.pathname.endsWith('.wasm') ? 'binary' : url.pathname.endsWith('.js') ? 'loader' : null) : null;
@@ -100,7 +107,7 @@ export class StartupMeasurement {
 
   snapshot(): StartupSnapshot {
     const firstPaint = performance.getEntriesByType('paint').find(entry => entry.name === 'first-contentful-paint');
-    return { coldMode: this.downloadMode.cold, schema: 'N1', startedAt: this.startedAt, startFromNavigationMs: this.started, status: this.status,
+    return { coldMode: this.downloadMode.cold, schema: 'N2', startedAt: this.startedAt, startFromNavigationMs: this.started, status: this.status,
       stages: { ...this.spans }, milestones: { ...this.milestones }, firstContentfulPaintMs: firstPaint?.startTime ?? null,
       runtimeRequests: this.requests.map(request => ({ ...request })),
       runtimeCache: !this.requests.length ? 'unavailable' : this.requests.some(request => request.transferBytes === 0) ?

@@ -49,7 +49,7 @@ test('face loss clears expression output instead of showing stale or fabricated 
 
 async function loaderFixture(createTask, fetchModel = async () => ({ ok: true, arrayBuffer: async () => Uint8Array.from([0, 0, 0x50, 0x4b, 3, 4, 0, 0]).buffer })) {
   const progress = [], options = [], paths = [], filesets = [], timers = new Map(); let timerId = 0;
-  const context = vm.createContext({ AbortController, DOMException, Uint8Array, performance,
+  const context = vm.createContext({ AbortController, DOMException, Uint8Array, performance, Blob, URL,
     console: { info() {}, warn() {} }, setTimeout(callback) { timers.set(++timerId, callback); return timerId; }, clearTimeout(id) { timers.delete(id); }, fetch: async (path, init) => { paths.push(path); return fetchModel(path, init); } });
   const module = (exports) => new vm.SyntheticModule(Object.keys(exports), function () {
     for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
@@ -65,7 +65,8 @@ async function loaderFixture(createTask, fetchModel = async () => ({ ok: true, a
   } }).outputText, { context, importModuleDynamically: async () => mediapipe });
   const modeModule = module(downloadMode);
   await entry.link(name => name === './download-mode.ts' ? modeModule : config); await entry.evaluate();
-  return { create: (signal, measurement) => entry.namespace.createVisionPipeline(signal, (text) => progress.push(text), measurement),
+  const begin = (signal, measurement) => entry.namespace.createVisionPipeline(signal, text => progress.push(text), measurement);
+  return { begin, create: async (signal, measurement) => { const pipeline = await begin(signal, measurement); try { await pipeline.loadHands(signal, text => progress.push(text)); return pipeline; } catch (error) { pipeline.close(); throw error; } },
     progress, options, paths, filesets, expire: () => { for (const callback of [...timers.values()]) callback(); } };
 }
 
@@ -77,7 +78,7 @@ test('GPU is preferred, CPU fallback preserves required model options and local 
   });
   const pipeline = await fixture.create(new AbortController().signal);
   assert.equal(pipeline.delegates.face, 'CPU'); assert.equal(pipeline.delegates.hand, 'CPU');
-  assert.deepEqual([...fixture.paths].sort(), ['/mediapipe/wasm', '/models/face_landmarker.task', '/models/hand_landmarker.task'].sort());
+  assert.deepEqual([...fixture.paths].sort(), ['/mediapipe/wasm', '/models/face_landmarker.task', '/models/hand_landmarker.task', '/mediapipe/wasm/vision_wasm_internal.js?v=1.2.3', '/mediapipe/wasm/vision_wasm_internal.wasm?v=1.2.3'].sort());
   assert.equal(fixture.options.length, 4);
   for (const options of fixture.options) {
     assert.equal(options.runningMode, 'VIDEO');
@@ -107,7 +108,7 @@ test('missing local models surface an actionable error before attempting a deleg
 });
 
 
-test('face and hand delegates fall back independently; a failed hand load releases the face', async () => {
+test('face and hand delegates fall back independently; failed hand download preserves face', async () => {
   let closed = 0;
   const fixture = await loaderFixture((options, kind) => {
     if (kind === 'hand' && options.baseOptions.delegate === 'GPU') throw new Error('Hand GPU unavailable');
@@ -122,8 +123,11 @@ test('face and hand delegates fall back independently; a failed hand load releas
   const failure = await loaderFixture(() => ({ close() { faceClosed++; } }), async (path) =>
     path.includes('hand_landmarker') ? { ok: false, status: 404 } :
       { ok: true, arrayBuffer: async () => Uint8Array.from([0, 0, 0x50, 0x4b, 3, 4, 0, 0]).buffer });
-  await assert.rejects(failure.create(new AbortController().signal), /could not load/);
-  assert.equal(faceClosed, 1);
+  const signal = new AbortController().signal;
+  const faceOnly = await failure.begin(signal);
+  await assert.rejects(faceOnly.loadHands(signal, () => {}), /could not load/);
+  assert.equal(faceClosed, 0); assert.equal(faceOnly.delegates.face, 'GPU');
+  faceOnly.close(); assert.equal(faceClosed, 1);
 });
 
 test('two hands retain subject labels and disappear without stale landmarks on the next frame', () => {
@@ -184,21 +188,25 @@ test('a rejected model close cannot prevent the other model from closing', (t) =
 });
 
 
-test('model downloads overlap while SDK initialization stays sequential and uses versioned wasm', async () => {
+test('page preload downloads only face and versioned runtime; hands start after explicit face-ready stage', async () => {
   let releaseFace;
   const body = () => ({ ok: true, arrayBuffer: async () => Uint8Array.from([0, 0, 0x50, 0x4b, 3, 4, 0, 0]).buffer });
   const fixture = await loaderFixture(() => ({ close() {} }), async path => path.includes('face_landmarker') ?
     new Promise(resolve => { releaseFace = resolve; }) : body());
-  const loading = fixture.create(new AbortController().signal);
+  const signal = new AbortController().signal;
+  const loading = fixture.begin(signal);
   await new Promise(resolve => setImmediate(resolve));
-  assert.ok(fixture.paths.includes('/models/hand_landmarker.task'), 'hand download starts before face download finishes');
+  assert.ok(!fixture.paths.includes('/models/hand_landmarker.task'), 'hand download must not compete with face');
+  assert.ok(fixture.paths.includes('/mediapipe/wasm/vision_wasm_internal.wasm?v=1.2.3'));
   assert.equal(fixture.options.length, 0);
   releaseFace(body());
   const pipeline = await loading;
+  assert.equal(fixture.options.length, 1); assert.equal(pipeline.delegates.hand, null);
+  await pipeline.loadHands(signal, () => {});
   assert.equal(fixture.filesets.length, 2);
   for (const files of fixture.filesets) {
-    assert.equal(files.wasmLoaderPath, '/mediapipe/wasm/vision_wasm_internal.js?v=1.2.3');
-    assert.equal(files.wasmBinaryPath, '/mediapipe/wasm/vision_wasm_internal.wasm?v=1.2.3');
+    assert.match(files.wasmLoaderPath, /^blob:/); assert.match(files.wasmBinaryPath, /^blob:/);
+    assert.equal(files.wasmBinaryPath, fixture.filesets[0].wasmBinaryPath, 'reuse downloaded bytes across stages');
   }
   pipeline.close();
 });
@@ -210,23 +218,20 @@ test('measurement records downloads and initialization without changing fetch po
     requests.push({path, cache: init.cache});
     return {ok: true, arrayBuffer: async () => Uint8Array.from([0, 0, 0x50, 0x4b, 3, 4, 0, 0]).buffer};
   });
-  const measurement = {record(key) {stages.push(key);}, captureRuntimeRequests() {}};
+  const measurement = {includePreload() {}, record(key) {stages.push(key);}, captureRuntimeRequests() {}};
   const pipeline = await fixture.create(new AbortController().signal, measurement);
-  assert.deepEqual(stages.slice().sort(), ['faceDownload', 'handDownload', 'faceInit', 'handInit'].sort());
+  assert.deepEqual(stages.slice().sort(), ['faceDownload', 'handDownload', 'faceInit', 'handInit', 'wasmDownload', 'wasmLoaderDownload'].sort());
   assert.deepEqual(kinds, ['face', 'hand']);
-  assert.equal(requests.length, 2); assert.ok(requests.every(request => request.cache === undefined));
+  assert.equal(requests.length, 4); assert.ok(requests.every(request => request.cache === undefined));
   pipeline.close();
 });
 
-test('cold loading changes only query keys and gives each model attempt fresh wasm URLs', async () => {
+test('cold models use fresh queries while both stages reuse one downloaded runtime', async () => {
   const fixture = await loaderFixture(() => ({close() {}}));
-  const measurement = {downloadMode: downloadMode.createDownloadMode('?cold=1'), record() {}, captureRuntimeRequests() {}};
+  const measurement = {downloadMode: downloadMode.createDownloadMode('?cold=1'), includePreload() {}, record() {}, captureRuntimeRequests() {}};
   const pipeline = await fixture.create(new AbortController().signal, measurement);
-  for (const path of fixture.paths.filter(path => path.startsWith('/models/'))) assert.ok(new URL(path, 'https://self.test').searchParams.get('_cold'));
-  assert.notEqual(fixture.filesets[0].wasmBinaryPath, fixture.filesets[1].wasmBinaryPath);
-  for (const files of fixture.filesets) for (const key of ['wasmLoaderPath', 'wasmBinaryPath']) {
-    const url = new URL(files[key], 'https://self.test');
-    assert.equal(url.origin, 'https://self.test'); assert.equal(url.searchParams.get('v'), '1.2.3'); assert.ok(url.searchParams.get('_cold'));
-  }
+  const hand = fixture.paths.find(path => path.startsWith('/models/hand'));
+  assert.ok(new URL(hand, 'https://self.test').searchParams.get('_cold'));
+  assert.equal(fixture.filesets[0].wasmBinaryPath, fixture.filesets[1].wasmBinaryPath);
   pipeline.close();
 });

@@ -57,7 +57,7 @@ function viewMarkup(role: 'audience' | 'host'): string {
   </figure>`;
 }
 
-export function createCameraLayout(root: HTMLElement, onRoomEntered?: () => void) {
+export function createCameraLayout(root: HTMLElement, onRoomEntered?: (enteredAt: number) => void) {
   const mobile = window.matchMedia('(max-width: 900px)');
   root.style.setProperty('--phone-ratio', String(DESKTOP_PHONE_ASPECT_RATIO));
   root.innerHTML = `<header class="page-header"><a class="wordmark" href="/" aria-label="AR Live home"><span class="brand-note" aria-hidden="true">♪</span> AR Live<span class="demo-tag">DEMO</span></a><span class="header-note">Live interaction studio</span></header>
@@ -90,9 +90,10 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered?: () => void
   const updateHudVisibility = (): void => { for (const node of hudContainers) node.hidden = !active || !debug.checked; };
   const closePanel = (): void => { if (dialog.open) dialog.close(); };
   const setEntered = (value: boolean): void => {
+    const enteredAt = performance.now();
     const entering = value && !entered;
     entered = value; root.dataset.room = value ? 'live' : 'preview'; closePanel();
-    if (entering) onRoomEntered?.();
+    if (entering) onRoomEntered?.(enteredAt);
   };
   function positionPanel(): void {
     const bounds = (mobile.matches ? hostViewport : audienceViewport).getBoundingClientRect();
@@ -129,10 +130,11 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered?: () => void
     }
   };
   root.addEventListener('click', clicked);
-  function setProgress(message: string): void { setAllText('[data-placeholder-title]', message); setAllText('[data-session-status]', 'Loading'); loading.textContent = message; }
+  function setProgress(message: string): void { setAllText('[data-placeholder-title]', message); if (!active) setAllText('[data-session-status]', 'Loading'); loading.textContent = message; }
   function setTracking(frame: PerceptionResult): void {
-    setAllHidden('[data-face-message]', !active || frame.hasFace);
-    setAllText('[data-tracking-backend]', `Face ${frame.delegates.face} · Hand ${frame.delegates.hand}`);
+    setAllHidden('[data-face-message]', !active || frame.hasFace || frame.delegates.face === null);
+    setAllText('[data-tracking-backend]', `Face ${frame.delegates.face ?? frame.tracking.face} · Hand ${frame.delegates.hand ?? frame.tracking.hand}`);
+    if (active) { error.textContent = frame.tracking.error ?? ''; error.hidden = !frame.tracking.error; }
   }
   function setState(state: AppState, message = ''): void {
     root.dataset.state = state; active = state === 'running' || state === 'paused';

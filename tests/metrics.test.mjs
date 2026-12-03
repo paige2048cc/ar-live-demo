@@ -28,7 +28,7 @@ test('startup spans freeze first values and runtime entries are scoped to this r
     resource(120, 130, 'https://example.test/models/face.task'),
     resource(120, 130, 'https://other.test/mediapipe/wasm/external.wasm'));
   measure.record('faceDownload', 110, 125); measure.record('faceDownload', 200, 300);
-  measure.captureRuntimeRequests(); now = 230; measure.mark('cameraVisible'); measure.logReport();
+  measure.captureRuntimeRequests(); now = 230; measure.mark('faceReady'); measure.mark('handReady'); measure.mark('cameraVisible'); measure.logReport();
   const result = measure.snapshot();
   assert.equal(result.stages.faceDownload.durationMs, 15);
   assert.equal(result.stages.wasmDownload.durationMs, 90);
@@ -64,7 +64,7 @@ test('first inference timing stays frozen while later frame timing continues to 
   assert.equal(first.startup.stages.firstFrameInference.durationMs, 12);
   assert.equal(later.startup.stages.firstFaceInference.durationMs, 4); assert.equal(later.timings.faceMs, 2);
   assert.equal(later.startup.milestones.faceReady, 4); assert.equal(later.startup.milestones.handReady, 12);
-  assert.equal(console.info.mock.callCount(), 3, 'only first-frame stage timings are logged');
+  assert.equal(console.info.mock.calls.filter(call => call.arguments[0].startsWith('[N1 timing]')).length, 3, 'only first-frame stage timings are logged');
 });
 
 test('HUD displays startup measurements from perception, with unavailable fields shown as dashes', () => {
@@ -78,4 +78,12 @@ test('HUD displays startup measurements from perception, with unavailable fields
   assert.equal(fields.get('[data-startup="faceDownload"]').textContent, '123.5 ms');
   assert.equal(fields.get('[data-startup="wasmDownload"]').textContent, '—');
   assert.equal(fields.get('[data-startup="status"]').textContent, 'Run test · complete');
+});
+
+test('room presentation excludes waiting before the user enters LIVE', t => {
+  t.mock.method(console, 'info', () => {});
+  const measure = new StartupMeasurement();
+  measure.recordRoomPresentation(46000, 46016);
+  measure.recordRoomPresentation(50000, 51000);
+  assert.equal(measure.snapshot().milestones.liveRoomVisible, 16);
 });

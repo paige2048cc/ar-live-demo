@@ -6,16 +6,16 @@ import { SceneRenderer } from './render.ts';
 import { ViewPresenter } from './views.ts';
 import { DebugHud } from './hud.ts';
 import { StartupMeasurement } from './metrics.ts';
-import { createVisionPipeline, VisionError, type VisionPipeline } from './vision.ts';
+import { createVisionPipeline, preloadVisionResources, waitingPerception, VisionError, type VisionPipeline, type VisionPreload } from './vision.ts';
 
 const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('Application container is missing.');
 let measurement: StartupMeasurement | null = null;
 let firstPresented = false;
-const ui = createCameraLayout(root, () => {
+const ui = createCameraLayout(root, (enteredAt) => {
   const current = measurement;
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (current && current === measurement) { current.mark('liveRoomVisible'); current.logReport(); }
+    if (current && current === measurement) { current.recordRoomPresentation(enteredAt); current.logReport(); }
   }));
 });
 const huds = ui.hudContainers.map((container) => new DebugHud(container));
@@ -35,6 +35,18 @@ let vision: VisionPipeline | null = null;
 let animationFrame: number | null = null;
 let lastVideoTime = -1;
 let lastFrameAt: number | null = null;
+let preparation: VisionPreload | null = null;
+let faceError: string | null = null;
+let handsRequested = false;
+const deferredTracking = new Set<number>();
+function prepare(): VisionPreload {
+  if (!preparation || preparation.state === 'error' || preparation.state === 'disposed') preparation = preloadVisionResources();
+  return preparation;
+}
+function afterPresentation(action: () => void): void {
+  const id = requestAnimationFrame(() => { deferredTracking.delete(id); action(); });
+  deferredTracking.add(id);
+}
 
 function setState(next: AppState, message = ''): void {
   state = next;
@@ -51,6 +63,8 @@ function stop(): void {
   pending?.abort();
   pending = null;
   pauseLoop();
+  for (const id of deferredTracking) cancelAnimationFrame(id);
+  deferredTracking.clear();
   const activeStream = stream;
   const activeVision = vision;
   stream = null;
@@ -79,14 +93,39 @@ function tick(timestampMs: number): void {
       Number.isFinite(video.currentTime) && video.currentTime !== lastVideoTime) {
       lastVideoTime = video.currentTime;
       lastFrameAt = timestampMs;
-      if (renderer && presenter && vision) {
-        const perception = vision.detect(video, timestampMs);
+      if (renderer && presenter) {
+        const perception = vision ? vision.detect(video, timestampMs) : waitingPerception(video, timestampMs, measurement ?? undefined, faceError);
         const crop = renderer.draw(video, ui.getViewportSize(), perception, ui.landmarks.checked);
         presenter.present(renderer.canvas);
         if (!firstPresented) {
           firstPresented = true;
           measurement?.mark('cameraVisible');
           measurement?.logReport();
+          const attempt = pending, currentMeasurement = measurement, assets = prepare();
+          afterPresentation(() => {
+            if (!attempt || attempt.signal.aborted) return;
+            void createVisionPipeline(attempt.signal, message => {
+              if (!attempt.signal.aborted) ui.setProgress(message);
+            }, currentMeasurement ?? undefined, assets).then(pipeline => {
+              if (attempt.signal.aborted) { pipeline.close(); return; }
+              vision = pipeline;
+            }).catch(error => {
+              if (!attempt.signal.aborted) {
+                faceError = error instanceof Error ? error.message : 'Face tracking could not load. Stop the camera and try again.';
+                currentMeasurement?.finish('failed');
+              }
+            });
+          });
+        }
+        if (vision && !handsRequested) {
+          handsRequested = true;
+          const pipeline = vision, attempt = pending;
+          afterPresentation(() => {
+            if (!attempt || attempt.signal.aborted) return;
+            void pipeline.loadHands(attempt.signal, message => {
+              if (!attempt.signal.aborted) ui.setProgress(message);
+            }).catch(error => { if (!attempt.signal.aborted) console.warn('Hand tracking unavailable.', error); });
+          });
         }
         ui.setTracking(perception);
         for (const hud of huds) hud.update(perception, crop, ui.debug.checked);
@@ -108,6 +147,8 @@ async function start(): Promise<void> {
   measurement = new StartupMeasurement();
   firstPresented = false;
   const currentMeasurement = measurement;
+  faceError = null; handsRequested = false;
+  prepare();
   const attempt = new AbortController();
   pending = attempt;
   setState('loading');
@@ -121,15 +162,10 @@ async function start(): Promise<void> {
         if (stream === opened) fail(new CameraError('interrupted'));
       }, { once: true });
     }
-    const initialized = await createVisionPipeline(attempt.signal, (message) => {
-      if (!attempt.signal.aborted) ui.setProgress(message);
-    }, currentMeasurement);
-    if (attempt.signal.aborted) { initialized.close(); return; }
-    vision = initialized;
+    // Present raw camera frames first. Model initialization starts after that paint.
     renderer ??= new SceneRenderer();
     presenter ??= new ViewPresenter(ui.views);
     lastVideoTime = -1;
-    pending = null;
     setState(document.hidden ? 'paused' : 'running');
     resumeLoop();
   } catch (error) {
@@ -168,7 +204,8 @@ document.addEventListener('visibilitychange', () => {
 video.addEventListener('error', () => { if (stream) fail(new CameraError('interrupted')); });
 
 // Also covers back/forward cache: return to an explicit Start action.
-window.addEventListener('pagehide', () => { stop(); setState('idle'); });
-if (import.meta.hot) import.meta.hot.dispose(() => { stop(); for (const hud of huds) hud.dispose(); ui.dispose(); });
+window.addEventListener('pagehide', () => { stop(); preparation?.dispose(); preparation = null; setState('idle'); });
+if (import.meta.hot) import.meta.hot.dispose(() => { stop(); preparation?.dispose(); for (const hud of huds) hud.dispose(); ui.dispose(); });
 const availabilityError = getCameraAvailabilityError();
 if (availabilityError) setState('error', availabilityError.message);
+else prepare();
