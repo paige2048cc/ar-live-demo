@@ -67,6 +67,7 @@ export function formatResults(input: ReportInput): string {
   for (const [key, label] of Object.entries(STARTUP_MILESTONES)) lines.push(`${label}: ${ms(startup?.milestones[key as keyof typeof STARTUP_MILESTONES])}`);
   lines.push('', 'CURRENT TRACKING SAMPLE', `FPS (last 1s): ${fps?.toFixed(1) ?? 'Unavailable'}`,
     `Face time: ${ms(frame.timings.faceMs)}`, `Hand time: ${ms(frame.timings.handMs)}`,
+    `Stage: ${frame.stage ? `${frame.stage.width} x ${frame.stage.height} CSS px` : 'Unavailable'}`,
     `Camera: ${frame.sourceSize.width} x ${frame.sourceSize.height}`,
     `Crop: x=${crop.x}, y=${crop.y}, width=${crop.width}, height=${crop.height} source px`,
     `Faces: ${frame.faceCount}; Hands: ${frame.handCount}`, `Frame timestamp: ${ms(frame.timestampMs)}`,

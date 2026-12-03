@@ -1,5 +1,7 @@
 import './style.css';
 import { CameraError, getCameraAvailabilityError, startCamera, stopCamera, toCameraError } from './camera.ts';
+import { calculateStage } from './crop.ts';
+import type { PerceptionResult } from './vision.ts';
 import { FRAME_STALL_TIMEOUT_MS } from './config.ts';
 import { createCameraLayout, type AppState } from './layout.ts';
 import { SceneRenderer } from './render.ts';
@@ -39,6 +41,9 @@ let preparation: VisionPreload | null = null;
 let faceError: string | null = null;
 let handsRequested = false;
 const deferredTracking = new Set<number>();
+let stageDirty = true;
+let latestPerception: PerceptionResult | null = null;
+const unsubscribeViewport = ui.onViewportChange(() => { stageDirty = true; });
 function prepare(): VisionPreload {
   if (!preparation || preparation.state === 'error' || preparation.state === 'disposed') preparation = preloadVisionResources();
   return preparation;
@@ -70,7 +75,7 @@ function stop(): void {
   stream = null;
   vision = null;
   lastVideoTime = -1;
-  lastFrameAt = null;
+  lastFrameAt = null; latestPerception = null; stageDirty = true;
   for (const cleanup of [() => stopCamera(video, activeStream), () => activeVision?.close(),
     () => renderer?.clear(), () => presenter?.clear(), ...huds.map((hud) => () => hud.reset())]) {
     try { cleanup(); } catch (error) { console.warn('Preview cleanup failed.', error); }
@@ -94,7 +99,9 @@ function tick(timestampMs: number): void {
       lastVideoTime = video.currentTime;
       lastFrameAt = timestampMs;
       if (renderer && presenter) {
-        const perception = vision ? vision.detect(video, timestampMs) : waitingPerception(video, timestampMs, measurement ?? undefined, faceError);
+        const stage = calculateStage({ width: video.videoWidth, height: video.videoHeight }, ui.getViewportSize());
+        const perception = vision ? vision.detect(video, timestampMs, stage) : waitingPerception(video, timestampMs, measurement ?? undefined, faceError, stage);
+        latestPerception = perception; stageDirty = false;
         const crop = renderer.draw(video, ui.getViewportSize(), perception, ui.landmarks.checked);
         presenter.present(renderer.canvas);
         if (!firstPresented) {
@@ -130,6 +137,16 @@ function tick(timestampMs: number): void {
         ui.setTracking(perception);
         for (const hud of huds) hud.update(perception, crop, ui.debug.checked);
       }
+    }
+    // Reproject the last result on resize even when the video has no new frame.
+    // This never invokes models or adds another FPS sample.
+    if (stageDirty && latestPerception && renderer && presenter) {
+      const stage = calculateStage(latestPerception.sourceSize, ui.getViewportSize());
+      latestPerception = { ...latestPerception, stage };
+      const crop = renderer.draw(video, stage, latestPerception, ui.landmarks.checked);
+      presenter.present(renderer.canvas);
+      for (const hud of huds) hud.update(latestPerception, crop, ui.debug.checked);
+      stageDirty = false;
     }
     if (timestampMs - lastFrameAt >= FRAME_STALL_TIMEOUT_MS) throw new CameraError('stalled');
     animationFrame = requestAnimationFrame(tick);
@@ -205,7 +222,7 @@ video.addEventListener('error', () => { if (stream) fail(new CameraError('interr
 
 // Also covers back/forward cache: return to an explicit Start action.
 window.addEventListener('pagehide', () => { stop(); preparation?.dispose(); preparation = null; setState('idle'); });
-if (import.meta.hot) import.meta.hot.dispose(() => { stop(); preparation?.dispose(); for (const hud of huds) hud.dispose(); ui.dispose(); });
+if (import.meta.hot) import.meta.hot.dispose(() => { stop(); unsubscribeViewport(); preparation?.dispose(); for (const hud of huds) hud.dispose(); ui.dispose(); });
 const availabilityError = getCameraAvailabilityError();
 if (availabilityError) setState('error', availabilityError.message);
 else prepare();

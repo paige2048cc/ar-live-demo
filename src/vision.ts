@@ -1,6 +1,6 @@
 import type { FaceLandmarker, FaceLandmarkerOptions, HandLandmarker, HandLandmarkerOptions, FilesetResolver, NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { ASSET_PATHS, VISION_LOAD_TIMEOUT_MS, VISION_RESOURCE_VERSION } from './config.ts';
-import type { Size } from './crop.ts';
+import { calculateStage, type Size, type Stage } from './crop.ts';
 import { createDownloadMode, coldResourceUrl } from './download-mode.ts';
 import type { DownloadMode } from './download-mode.ts';
 import type { StartupMeasurement, StartupSnapshot, StartupStage } from './metrics.ts';
@@ -12,7 +12,7 @@ export interface HandObservation {
   readonly handedness: 'Left' | 'Right' | 'Unknown'; readonly confidence: number;
 }
 export interface PerceptionResult {
-  readonly timestampMs: number; readonly startup?: StartupSnapshot | undefined; readonly sourceSize: Size;
+  readonly stage: Stage; readonly timestampMs: number; readonly startup?: StartupSnapshot | undefined; readonly sourceSize: Size;
   readonly faceLandmarks: readonly (readonly NormalizedLandmark[])[];
   readonly faceBlendshapes: readonly Readonly<Record<string, number>>[];
   readonly facialTransformationMatrixes: readonly TransformationMatrix[];
@@ -79,8 +79,8 @@ export class VisionPreload {
 }
 export function preloadVisionResources(): VisionPreload { return new VisionPreload(); }
 
-export function waitingPerception(video: HTMLVideoElement, timestampMs: number, measurement?: StartupMeasurement, error: string | null = null): PerceptionResult {
-  return { timestampMs, sourceSize: { width: video.videoWidth, height: video.videoHeight }, startup: measurement?.snapshot(),
+export function waitingPerception(video: HTMLVideoElement, timestampMs: number, measurement?: StartupMeasurement, error: string | null = null, stage = calculateStage({ width: video.videoWidth, height: video.videoHeight }, { width: video.videoWidth, height: video.videoHeight })): PerceptionResult {
+  return { stage, timestampMs, sourceSize: { width: video.videoWidth, height: video.videoHeight }, startup: measurement?.snapshot(),
     faceLandmarks: [], faceBlendshapes: [], facialTransformationMatrixes: [], hands: [], timings: { faceMs: null, handMs: null },
     delegates: { face: null, hand: null }, tracking: { face: error ? 'error' : 'loading', hand: 'waiting', error }, faceCount: 0, handCount: 0, hasFace: false };
 }
@@ -126,7 +126,7 @@ export class VisionPipeline {
     return this.handPromise;
   }
 
-  detect(video: HTMLVideoElement, timestampMs: number): PerceptionResult {
+  detect(video: HTMLVideoElement, timestampMs: number, stage = calculateStage({ width: video.videoWidth, height: video.videoHeight }, { width: video.videoWidth, height: video.videoHeight })): PerceptionResult {
     if (this.closed) throw new VisionError('Tracking has stopped. Start the camera again.');
     if (!Number.isFinite(timestampMs)) throw new VisionError('The video frame timestamp is invalid.');
     const timestamp = Math.max(timestampMs, this.lastTimestampMs + 1); this.lastTimestampMs = timestamp;
@@ -154,7 +154,7 @@ export class VisionPipeline {
       return { landmarks, handedness: label === 'Left' || label === 'Right' ? label : 'Unknown', confidence: category?.score ?? 0 };
     });
     const faceCount = result.faceLandmarks.length;
-    return { timestampMs: timestamp, startup: this.measurement?.snapshot(), sourceSize: { width: video.videoWidth, height: video.videoHeight },
+    return { stage, timestampMs: timestamp, startup: this.measurement?.snapshot(), sourceSize: { width: video.videoWidth, height: video.videoHeight },
       faceLandmarks: result.faceLandmarks, faceBlendshapes: result.faceBlendshapes.map(({ categories }) => Object.fromEntries(categories.map(({ categoryName, score }) => [categoryName, score]))),
       facialTransformationMatrixes: result.facialTransformationMatrixes.map(matrix => ({ rows: matrix.rows, columns: matrix.columns, data: [...matrix.data] })),
       hands, timings: { faceMs, handMs }, delegates: this.delegates, tracking: { face: 'ready', hand: this.handState, error: this.handError },

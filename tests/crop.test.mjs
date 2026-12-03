@@ -58,3 +58,21 @@ test('cover follows the actual container in portrait, landscape, square and view
   }
   for (const ratio of [0, -1, NaN, Infinity, undefined]) assert.throws(() => calculateCrop(1280, 720, ratio), RangeError);
 });
+
+test('stage uses CSS pixels, preserves off-crop landmarks and follows each new container', async () => {
+  const {calculateStage, normalizedToStagePixel} = await import('../src/crop.ts');
+  for (const source of [{width: 1280, height: 720}, {width: 720, height: 1280}]) {
+    for (const container of [{width: 393, height: 852}, {width: 430, height: 932}, {width: 852, height: 393}]) {
+      const stage = calculateStage(source, container), crop = stage.crop;
+      assert.equal(stage.width, container.width); assert.equal(stage.height, container.height);
+      assert.ok(Math.abs(crop.width / crop.height - container.width / container.height) < 1e-10);
+      const center = normalizedToStagePixel({x: .5, y: .5}, stage);
+      assert.ok(Math.abs(center.x - container.width / 2) < 1e-8);
+      assert.ok(Math.abs(center.y - container.height / 2) < 1e-8);
+      const edge = normalizedToStagePixel({x: crop.x / source.width, y: crop.y / source.height}, stage);
+      assert.ok(Math.abs(edge.x) < 1e-8 && Math.abs(edge.y) < 1e-8);
+      if (crop.x > 0) assert.equal(normalizedToStagePixel({x: 0, y: .5}, stage), null);
+      if (crop.y > 0) assert.equal(normalizedToStagePixel({x: .5, y: 0}, stage), null);
+    }
+  }
+});

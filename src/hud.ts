@@ -50,7 +50,7 @@ export class FrameRateWindow {
 
 const statLabels = [
   ['fps', 'FPS · last 1s'], ['faceTime', 'Face time'], ['handTime', 'Hand time'],
-  ['faceCount', 'Faces'], ['handCount', 'Hands'], ['camera', 'Camera'], ['crop', 'Crop'],
+  ['faceCount', 'Faces'], ['handCount', 'Hands'], ['camera', 'Camera'], ['crop', 'Crop'], ['viewport', 'Viewport'], ['stage', 'Stage · CSS px'], ['cropOrigin', 'Crop origin · source px'],
 ] as const;
 type StatName = typeof statLabels[number][0];
 
@@ -108,6 +108,11 @@ export class DebugHud {
     const fps = this.fps.sample(frame.timestampMs);
     this.latest = { frame, crop, fps, expressions: readExpressions(frame) };
     if (!visible) return;
+    const dimension = (value: number): string => Number.isInteger(value) ? String(value) : value.toFixed(1);
+    this.stats.viewport.textContent = `${window.innerWidth} × ${window.innerHeight}`;
+    this.stats.stage.textContent = frame.stage ? `${dimension(frame.stage.width)} × ${dimension(frame.stage.height)}` : '—';
+    this.stats.cropOrigin.textContent = `x ${dimension(crop.x)} · y ${dimension(crop.y)}`;
+    this.stats.crop.textContent = `${dimension(crop.width)} × ${dimension(crop.height)}`;
     const counts = `${frame.faceCount}:${frame.handCount}`;
     if (frame.timestampMs - this.lastUpdate < 100 && this.lastCounts === counts) return;
     this.lastUpdate = frame.timestampMs;
@@ -119,7 +124,6 @@ export class DebugHud {
     this.stats.handTime.textContent = frame.timings.handMs === null ? '—' : `${frame.timings.handMs.toFixed(1)} ms`;
     this.stats.faceCount.textContent = String(frame.faceCount);
     this.stats.handCount.textContent = String(frame.handCount);
-    const dimension = (value: number): string => Number.isInteger(value) ? String(value) : value.toFixed(1);
     this.stats.camera.textContent = `${frame.sourceSize.width} × ${frame.sourceSize.height}`;
     this.stats.crop.textContent = `${dimension(crop.width)} × ${dimension(crop.height)}`;
     this.handedness.textContent = frame.hands.length ? frame.hands.map((hand) =>

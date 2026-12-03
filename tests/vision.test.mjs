@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import { VisionPipeline } from '../src/vision.ts';
 import * as downloadMode from '../src/download-mode.ts';
+import { calculateStage } from '../src/crop.ts';
 import { readExpressions } from '../src/hud.ts';
 
 test('perception retains original landmarks, coefficients and matrix, with monotonic timestamps', () => {
@@ -22,7 +23,9 @@ test('perception retains original landmarks, coefficients and matrix, with monot
     assert.equal(input, video); handTimestamps.push(timestamp);
     return { landmarks: [[{ x: 0.05, y: 0.5, z: 0 }]], handedness: [[{ categoryName: 'Right', score: 0.98 }]] };
   }, close() { handClosed++; } }, { face: 'GPU', hand: 'CPU' });
-  const frame = pipeline.detect(video, 10);
+  const stage = calculateStage({width: 1280, height: 720}, {width: 393, height: 852});
+  const frame = pipeline.detect(video, 10, stage);
+  assert.equal(frame.stage, stage); assert.deepEqual(frame.sourceSize, {width: 1280, height: 720});
   pipeline.detect(video, 10); pipeline.detect(video, 9);
   assert.ok(timestamps[0] < timestamps[1] && timestamps[1] < timestamps[2]);
   assert.deepEqual(handTimestamps, timestamps, 'both models see the same original frame timestamp');
@@ -64,7 +67,8 @@ async function loaderFixture(createTask, fetchModel = async () => ({ ok: true, a
     module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022,
   } }).outputText, { context, importModuleDynamically: async () => mediapipe });
   const modeModule = module(downloadMode);
-  await entry.link(name => name === './download-mode.ts' ? modeModule : config); await entry.evaluate();
+  const cropModule = module(await import('../src/crop.ts'));
+  await entry.link(name => name === './crop.ts' ? cropModule : name === './download-mode.ts' ? modeModule : config); await entry.evaluate();
   const begin = (signal, measurement) => entry.namespace.createVisionPipeline(signal, text => progress.push(text), measurement);
   return { begin, create: async (signal, measurement) => { const pipeline = await begin(signal, measurement); try { await pipeline.loadHands(signal, text => progress.push(text)); return pipeline; } catch (error) { pipeline.close(); throw error; } },
     progress, options, paths, filesets, expire: () => { for (const callback of [...timers.values()]) callback(); } };

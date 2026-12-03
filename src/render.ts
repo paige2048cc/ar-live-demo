@@ -1,5 +1,5 @@
 import { RENDER_WIDTH } from './config.ts';
-import { calculateCrop, normalizedToCropPixel, type Size, type CropRegion } from './crop.ts';
+import { calculateStage, normalizedToStagePixel, type Size, type CropRegion } from './crop.ts';
 import type { PerceptionResult } from './vision.ts';
 
 // MediaPipe's 21-point hand topology. Every endpoint uses the crop conversion.
@@ -21,18 +21,20 @@ export class SceneRenderer {
   }
 
   draw(video: HTMLVideoElement, viewport: Size, perception: PerceptionResult | null = null, showLandmarks = true): CropRegion {
-    const crop = calculateCrop(video.videoWidth, video.videoHeight, viewport.width / viewport.height);
-    const height = Math.max(1, Math.round(RENDER_WIDTH * viewport.height / viewport.width));
+    const stage = perception?.stage ?? calculateStage({ width: video.videoWidth, height: video.videoHeight }, viewport);
+    const crop = stage.crop;
+    const height = Math.max(1, Math.round(RENDER_WIDTH * stage.height / stage.width));
     if (this.canvas.width !== RENDER_WIDTH) this.canvas.width = RENDER_WIDTH;
     if (this.canvas.height !== height) this.canvas.height = height;
+    this.context.setTransform(this.canvas.width / stage.width, 0, 0, this.canvas.height / stage.height, 0, 0);
     this.context.drawImage(video, crop.x, crop.y, crop.width, crop.height,
-      0, 0, this.canvas.width, this.canvas.height);
+      0, 0, stage.width, stage.height);
     if (showLandmarks && perception) {
       const context = this.context;
       context.beginPath();
       for (const face of perception.faceLandmarks) {
         for (const landmark of face) {
-          const point = normalizedToCropPixel(landmark, crop, this.canvas);
+          const point = normalizedToStagePixel(landmark, stage);
           if (!point) continue;
           context.moveTo(point.x + 1.7, point.y);
           context.arc(point.x, point.y, 1.7, 0, Math.PI * 2);
@@ -44,7 +46,7 @@ export class SceneRenderer {
       context.fill();
       context.stroke();
       for (const hand of perception.hands) {
-        const points = hand.landmarks.map((point) => normalizedToCropPixel(point, crop, this.canvas));
+        const points = hand.landmarks.map((point) => normalizedToStagePixel(point, stage));
         const color = hand.handedness === 'Left' ? 'oklch(0.8 0.16 45)' :
           hand.handedness === 'Right' ? 'oklch(0.78 0.14 245)' : 'oklch(0.9 0 0)';
         context.beginPath();
@@ -72,6 +74,7 @@ export class SceneRenderer {
   }
 
   clear(): void {
+    this.context.setTransform(1, 0, 0, 1, 0, 0);
     this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 }

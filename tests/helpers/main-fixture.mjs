@@ -9,16 +9,17 @@ export async function mainFixture(options = {}) {
     currentTime: 0, setAttribute() {}, play: async () => { if (options.resumeError) throw options.resumeError; } });
   const document = Object.assign(new EventTarget(), { hidden: false,
     querySelector: () => ({ append() {} }), createElement: () => video });
+  let onViewportChange;
   const window = new EventTarget(), frames = new Map();
   const counts = { starts: 0, stops: 0, draws: 0, copies: 0, detects: 0, closed: 0, warnings: 0, resets: 0, updates: 0, preloads: 0, handLoads: 0 };
   const start = new EventTarget(), stop = new EventTarget(); start.focus = () => {};
   const ui = { start, stop, views: [{ canvas: {}, mirrored: false }, { canvas: {}, mirrored: true }], hudContainers: [{}, {}], landmarks: { checked: true }, debug: { checked: true },
-    setState(state, message = '') { this.state = state; this.message = message; }, getViewportSize: () => ({ width: 390, height: 844 }), setProgress() {}, setTracking(result) { this.tracking = result; }, dispose() {} };
+    setState(state, message = '') { this.state = state; this.message = message; }, getViewportSize: () => options.viewport ?? ({ width: 390, height: 844 }), onViewportChange(listener) { onViewportChange = listener; return () => {}; }, setProgress() {}, setTracking(result) { this.tracking = result; }, dispose() {} };
   const track = new EventTarget(), stream = { getVideoTracks: () => [track] };
-  const pipeline = { detect(input) {
+  const pipeline = { detect(input, timestampMs, stage) {
     if (input !== video) throw new Error('Model did not receive the full original video.');
     if (options.detectError) throw options.detectError;
-    counts.detects++; return {};
+    counts.detects++; return {timestampMs, stage, sourceSize: {width: 1280, height: 720}};
   }, loadHands: async () => { counts.handLoads++; }, close() { counts.closed++; if (options.closeError) throw new Error('Task close failed'); } };
   let id = 0;
   const context = vm.createContext({ document, window, AbortController, Error,
@@ -29,6 +30,7 @@ export async function mainFixture(options = {}) {
     for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
   }, { context });
   const modules = {
+    './crop.ts': mock(await import('../../src/crop.ts')),
     './metrics.ts': mock({ StartupMeasurement: class { recordRoomPresentation() {} record() {} mark() {} finish() {} logReport() {} } }),
     './style.css': mock({}), './config.ts': mock({ FRAME_STALL_TIMEOUT_MS: 10000 }),
     './camera.ts': mock({ CameraError, toCameraError, getCameraAvailabilityError: () => options.unavailable ?? null,
@@ -39,7 +41,7 @@ export async function mainFixture(options = {}) {
       clear() { if (options.clearError) throw new Error('Canvas lost'); } } }),
     './views.ts': mock({ ViewPresenter: class { constructor(views) { this.views = views; } present() { counts.copies += this.views.filter(view => !view.enabled || view.enabled()).length; } clear() {} } }),
     './hud.ts': mock({ DebugHud: class { update() { counts.updates++; } reset() { counts.resets++; } pause() {} dispose() {} } }),
-    './vision.ts': mock({ VisionError, preloadVisionResources() { counts.preloads++; return {state: 'ready', dispose() {}}; }, waitingPerception(video, timestamp, measurement, error) { return {tracking: {error}}; }, createVisionPipeline: async () => {
+    './vision.ts': mock({ VisionError, preloadVisionResources() { counts.preloads++; return {state: 'ready', dispose() {}}; }, waitingPerception(video, timestampMs, measurement, error, stage) { return {timestampMs, stage, sourceSize: {width: 1280, height: 720}, tracking: {error}}; }, createVisionPipeline: async () => {
       if (options.initError) throw options.initError;
       return options.initPromise ?? pipeline;
     } }),
@@ -51,6 +53,7 @@ export async function mainFixture(options = {}) {
   await entry.link(name => modules[name]); await entry.evaluate();
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return { ui, video, document, window, frames, counts, track, pipeline, settle,
+    resize(size) { options.viewport = size; onViewportChange(); },
     async frame(timestamp) { for (const [key, callback] of [...frames]) { if (frames.delete(key)) callback(timestamp); } await settle(); },
     async start() { start.dispatchEvent(new Event('click')); await settle(); },
     stop() { stop.dispatchEvent(new Event('click')); },

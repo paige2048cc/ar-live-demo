@@ -43,3 +43,16 @@ export function normalizedToCropPixel(point: Point, crop: CropRegion, output: Si
   if (x < 0 || y < 0 || x > crop.width || y > crop.height) return null;
   return { x: x / crop.width * output.width, y: y / crop.height * output.height };
 }
+
+/** Visible container, in CSS pixels. Future effects and physics use this space. */
+export interface Stage extends Size {
+  readonly crop: CropRegion;
+}
+export function calculateStage(source: Size, container: Size): Stage {
+  requirePositive(container.width, container.height);
+  return { width: container.width, height: container.height,
+    crop: calculateCrop(source.width, source.height, container.width / container.height) };
+}
+export function normalizedToStagePixel(point: Point, stage: Stage): Point | null {
+  return normalizedToCropPixel(point, stage.crop, stage);
+}

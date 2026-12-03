@@ -12,7 +12,7 @@ test('one original-direction scene is copied to multiple views, mirroring change
     const calls = [], classes = new Set();
     const canvas = { calls, classes, width: 0, height: 0,
       classList: { toggle(name, enabled) { enabled ? classes.add(name) : classes.delete(name); } },
-      getContext: () => ({ drawImage: (...args) => calls.push(args), clearRect() {} }) };
+      getContext: () => ({ setTransform() {}, drawImage: (...args) => calls.push(args), clearRect() {} }) };
     canvases.push(canvas); return canvas;
   } };
   const scene = new SceneRenderer();
@@ -48,7 +48,7 @@ test('main loop skips duplicate video frames, pauses in background, resumes, and
 test('landmark rendering maps full-video coordinates and omits cropped-out points without deleting them', () => {
   const arcs = [];
   globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ({
-    drawImage() {}, beginPath() {}, moveTo() {}, arc(...args) { arcs.push(args); }, fill() {}, stroke() {},
+    setTransform() {}, drawImage() {}, beginPath() {}, moveTo() {}, arc(...args) { arcs.push(args); }, fill() {}, stroke() {},
   }) }) };
   const points = Object.freeze([Object.freeze({ x: 0.5, y: 0.5 }), Object.freeze({ x: 0.1, y: 0.5 })]);
   const result = { faceLandmarks: [points], hands: [] };
@@ -64,7 +64,7 @@ test('landmark rendering maps full-video coordinates and omits cropped-out point
 test('hand points and connections use the same crop mapping, including at portrait edges', () => {
   const arcs = [], lines = [];
   globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ({
-    drawImage() {}, beginPath() {}, moveTo() {}, lineTo(...args) { lines.push(args); },
+    setTransform() {}, drawImage() {}, beginPath() {}, moveTo() {}, lineTo(...args) { lines.push(args); },
     arc(...args) { arcs.push(args); }, fill() {}, stroke() {},
   }) }) };
   const insideLeft = 437.5 / 1280;
@@ -143,7 +143,7 @@ test('hidden audience copy is skipped on mobile and resumes from the shared sour
   let desktop = false;
   const calls = [];
   const canvas = role => ({ width: 0, height: 0, classList: { toggle() {} },
-    getContext: () => ({ drawImage: source => calls.push([role, source]), clearRect() {} }) });
+    getContext: () => ({ setTransform() {}, drawImage: source => calls.push([role, source]), clearRect() {} }) });
   const presenter = new ViewPresenter([{ canvas: canvas('audience'), mirrored: false, enabled: () => desktop },
     { canvas: canvas('host'), mirrored: true }]);
   const source = { width: 540, height: 960 };
@@ -157,7 +157,7 @@ test('hidden audience copy is skipped on mobile and resumes from the shared sour
 test('resizing the container changes the shared crop, buffer and landmark projection together', () => {
   const arcs = [], images = [];
   globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ({
-    drawImage(...args) { images.push(args); }, beginPath() {}, moveTo() {}, arc(...args) { arcs.push(args); }, fill() {}, stroke() {},
+    setTransform() {}, drawImage(...args) { images.push(args); }, beginPath() {}, moveTo() {}, arc(...args) { arcs.push(args); }, fill() {}, stroke() {},
   }) }) };
   const scene = new SceneRenderer(), video = { videoWidth: 1280, videoHeight: 720 };
   const perception = { faceLandmarks: [[{ x: .5, y: .5 }]], hands: [] };
@@ -165,8 +165,8 @@ test('resizing the container changes the shared crop, buffer and landmark projec
     const crop = scene.draw(video, size, perception);
     assert.ok(Math.abs(crop.width / crop.height - size.width / size.height) < 1e-8);
     assert.equal(scene.canvas.width, 540); assert.equal(scene.canvas.height, Math.round(540 * size.height / size.width));
-    assert.ok(Math.abs(arcs.at(-1)[0] - 270) < 1e-8); assert.ok(Math.abs(arcs.at(-1)[1] - scene.canvas.height / 2) < 1e-8);
-    assert.deepEqual(images.at(-1).slice(1), [crop.x, crop.y, crop.width, crop.height, 0, 0, 540, scene.canvas.height]);
+    assert.ok(Math.abs(arcs.at(-1)[0] - size.width / 2) < 1e-8); assert.ok(Math.abs(arcs.at(-1)[1] - size.height / 2) < 1e-8);
+    assert.deepEqual(images.at(-1).slice(1), [crop.x, crop.y, crop.width, crop.height, 0, 0, size.width, size.height]);
   }
 });
 
@@ -182,5 +182,16 @@ test('page opening prepares resources without camera permission; pending AI neve
   app.video.currentTime = .067; await app.frame(48);
   assert.equal(app.counts.detects, 1); assert.equal(app.counts.handLoads, 0);
   await app.frame(64); assert.equal(app.counts.handLoads, 1);
+  app.stop();
+});
+
+test('resize reprojects the cached result without new inference or a new video frame', async () => {
+  const app = await mainFixture(); await app.start(); await app.frame(0); await app.frame(16);
+  app.video.currentTime = .033; await app.frame(32); await app.frame(48);
+  const detects = app.counts.detects, draws = app.counts.draws;
+  app.resize({width: 844, height: 390}); await app.frame(64);
+  assert.equal(app.counts.detects, detects); assert.equal(app.counts.draws, draws + 1);
+  app.resize({width: 393, height: 852}); await app.frame(80);
+  assert.equal(app.counts.detects, detects); assert.equal(app.counts.draws, draws + 2);
   app.stop();
 });

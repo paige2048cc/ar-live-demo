@@ -9,7 +9,7 @@ const modelPath = (name: string): string => {
 };
 
 export const CAMERA_RESOLUTION = { width: 1280, height: 720 } as const;
-export const DESKTOP_PHONE_ASPECT_RATIO = 9 / 19.5;
+export const DESKTOP_PHONE_ASPECT_RATIO = 393 / 852;
 export const RENDER_WIDTH = 540;
 export const CAMERA_READY_TIMEOUT_MS = 20_000;
 export const VISION_LOAD_TIMEOUT_MS = 60_000;
