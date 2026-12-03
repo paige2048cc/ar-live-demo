@@ -14,11 +14,6 @@ export const RENDER_WIDTH = 540;
 export const CAMERA_READY_TIMEOUT_MS = 20_000;
 export const VISION_LOAD_TIMEOUT_MS = 60_000;
 export const FRAME_STALL_TIMEOUT_MS = 10_000;
-export const PLACEHOLDER_GIFTS = [
-  { id: 'rose', name: 'Rose', symbol: '🌹' },
-  { id: 'star', name: 'Star', symbol: '⭐' },
-  { id: 'crown', name: 'Crown', symbol: '👑' },
-] as const;
 export const ASSET_PATHS = {
   wasm: '/mediapipe/wasm',
   faceModel: modelPath('face_landmarker.task'),

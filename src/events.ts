@@ -1,8 +1,8 @@
-import type { PLACEHOLDER_GIFTS } from './config.ts';
+import type { Gift } from './gifts.ts';
 
 export interface GiftReceived {
-  readonly id: typeof PLACEHOLDER_GIFTS[number]['id'];
-  readonly name: typeof PLACEHOLDER_GIFTS[number]['name'];
+  readonly id: Gift['id'];
+  readonly name: Gift['name'];
   readonly source: 'audience' | 'mobile';
   readonly receivedAt: number;
 }
