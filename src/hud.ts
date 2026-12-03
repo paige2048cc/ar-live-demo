@@ -51,6 +51,7 @@ const statLabels = [
 type StatName = typeof statLabels[number][0];
 
 export class DebugHud {
+  private static nextId = 0;
   private readonly stats: Record<StatName, HTMLElement>;
   private readonly delegate: HTMLElement;
   private readonly handedness: HTMLElement;
@@ -60,6 +61,7 @@ export class DebugHud {
   private lastCounts = '';
 
   constructor(container: HTMLElement) {
+    const prefix = `hud-${DebugHud.nextId++}`;
     container.innerHTML = `
       <div class="hud-heading"><h2>Tracking diagnostics</h2><span data-stat="delegate">—</span></div>
       <dl class="hud-summary">${statLabels.map(([name, label]) =>
@@ -67,7 +69,7 @@ export class DebugHud {
       <p class="handedness"><span>Handedness</span> <output data-stat="handedness">—</output></p>
       <p class="hand-legend"><span class="left-hand-key">Left</span><span class="right-hand-key">Right</span><span>Your hands, before mirroring.</span></p>
       <div class="expression-list">${expressionLabels.map((name) => `
-        <div class="expression-row"><label for="expression-${name}">${name === 'mouthSmile' ? 'mouthSmile (avg)' : name}</label><output data-expression="${name}">—</output><meter id="expression-${name}" min="0" max="1" value="0"></meter></div>
+        <div class="expression-row"><label for="${prefix}-expression-${name}">${name === 'mouthSmile' ? 'mouthSmile (avg)' : name}</label><output data-expression="${name}">—</output><meter id="${prefix}-expression-${name}" min="0" max="1" value="0"></meter></div>
       `).join('')}</div>`;
     function element<T extends HTMLElement>(selector: string): T {
       const found = container.querySelector<T>(selector);
@@ -79,7 +81,7 @@ export class DebugHud {
     this.delegate = element('[data-stat="delegate"]');
     this.handedness = element('[data-stat="handedness"]');
     this.fields = expressionLabels.map((name) => ({ name,
-      value: element(`[data-expression="${name}"]`), meter: element<HTMLMeterElement>(`#expression-${name}`),
+      value: element(`[data-expression="${name}"]`), meter: element<HTMLMeterElement>(`#${prefix}-expression-${name}`),
     }));
   }
 

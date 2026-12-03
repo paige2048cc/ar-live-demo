@@ -10,7 +10,7 @@ import { createVisionPipeline, VisionError, type VisionPipeline } from './vision
 const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('Application container is missing.');
 const ui = createCameraLayout(root);
-const hud = new DebugHud(ui.hud);
+const huds = ui.hudContainers.map((container) => new DebugHud(container));
 // Keep the full camera input attached for Safari; only the canvas is visible.
 const video = document.createElement('video');
 video.className = 'source-video';
@@ -49,7 +49,7 @@ function stop(): void {
   lastVideoTime = -1;
   lastFrameAt = null;
   for (const cleanup of [() => stopCamera(video, activeStream), () => activeVision?.close(),
-    () => renderer?.clear(), () => presenter?.clear(), () => hud.reset()]) {
+    () => renderer?.clear(), () => presenter?.clear(), ...huds.map((hud) => () => hud.reset())]) {
     try { cleanup(); } catch (error) { console.warn('Preview cleanup failed.', error); }
   }
 }
@@ -74,7 +74,7 @@ function tick(timestampMs: number): void {
         renderer.draw(video, perception, ui.landmarks.checked);
         presenter.present(renderer.canvas);
         ui.setTracking(perception);
-        hud.update(perception, ui.debug.checked);
+        for (const hud of huds) hud.update(perception, ui.debug.checked);
       }
     }
     if (timestampMs - lastFrameAt >= FRAME_STALL_TIMEOUT_MS) throw new CameraError('stalled');
@@ -108,7 +108,7 @@ async function start(): Promise<void> {
     if (attempt.signal.aborted) { initialized.close(); return; }
     vision = initialized;
     renderer ??= new SceneRenderer();
-    presenter ??= new ViewPresenter([{ canvas: ui.canvas, mirrored: true }]);
+    presenter ??= new ViewPresenter(ui.views);
     lastVideoTime = -1;
     pending = null;
     setState(document.hidden ? 'paused' : 'running');
@@ -129,7 +129,7 @@ ui.stop.addEventListener('click', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     pauseLoop();
-    hud.pause();
+    for (const hud of huds) hud.pause();
     lastFrameAt = null;
     if (state === 'running') setState('paused');
     return;
@@ -150,6 +150,6 @@ video.addEventListener('error', () => { if (stream) fail(new CameraError('interr
 
 // Also covers back/forward cache: return to an explicit Start action.
 window.addEventListener('pagehide', () => { stop(); setState('idle'); });
-if (import.meta.hot) import.meta.hot.dispose(stop);
+if (import.meta.hot) import.meta.hot.dispose(() => { stop(); ui.dispose(); });
 const availabilityError = getCameraAvailabilityError();
 if (availabilityError) setState('error', availabilityError.message);

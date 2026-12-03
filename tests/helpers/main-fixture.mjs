@@ -12,8 +12,8 @@ export async function mainFixture(options = {}) {
   const window = new EventTarget(), frames = new Map();
   const counts = { starts: 0, stops: 0, draws: 0, copies: 0, detects: 0, closed: 0, warnings: 0, resets: 0, updates: 0 };
   const start = new EventTarget(), stop = new EventTarget(); start.focus = () => {};
-  const ui = { start, stop, canvas: {}, hud: {}, landmarks: { checked: true }, debug: { checked: true },
-    setState(state, message = '') { this.state = state; this.message = message; }, setProgress() {}, setTracking() {} };
+  const ui = { start, stop, views: [{ canvas: {}, mirrored: false }, { canvas: {}, mirrored: true }], hudContainers: [{}, {}], landmarks: { checked: true }, debug: { checked: true },
+    setState(state, message = '') { this.state = state; this.message = message; }, setProgress() {}, setTracking() {}, dispose() {} };
   const track = new EventTarget(), stream = { getVideoTracks: () => [track] };
   const pipeline = { detect(input) {
     if (input !== video) throw new Error('Model did not receive the full original video.');
@@ -36,7 +36,7 @@ export async function mainFixture(options = {}) {
     './layout.ts': mock({ createCameraLayout: () => ui }),
     './render.ts': mock({ SceneRenderer: class { canvas = {}; draw() { counts.draws++; }
       clear() { if (options.clearError) throw new Error('Canvas lost'); } } }),
-    './views.ts': mock({ ViewPresenter: class { present() { counts.copies++; } clear() {} } }),
+    './views.ts': mock({ ViewPresenter: class { constructor(views) { this.views = views; } present() { counts.copies += this.views.filter(view => !view.enabled || view.enabled()).length; } clear() {} } }),
     './hud.ts': mock({ DebugHud: class { update() { counts.updates++; } reset() { counts.resets++; } pause() {} } }),
     './vision.ts': mock({ VisionError, createVisionPipeline: async () => {
       if (options.initError) throw options.initError;

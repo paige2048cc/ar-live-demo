@@ -34,7 +34,7 @@ test('main loop skips duplicate video frames, pauses in background, resumes, and
   app.advance(0); app.advance(16);
   assert.equal(app.counts.draws, 1); assert.equal(app.counts.detects, 1);
   app.video.currentTime = 0.033; app.advance(32);
-  assert.equal(app.counts.draws, 2); assert.equal(app.counts.copies, 2);
+  assert.equal(app.counts.draws, 2); assert.equal(app.counts.copies, 4);
   app.hide(); assert.equal(app.ui.state, 'paused'); assert.equal(app.frames.size, 0);
   await app.show(); assert.equal(app.ui.state, 'running'); assert.equal(app.frames.size, 1);
   app.advance(100000); assert.equal(app.counts.draws, 2, 'background time is excluded from stall detection');
@@ -111,7 +111,7 @@ test('cleanup exceptions never hide the original error and do not prevent a retr
   const app = await mainFixture(options); await app.start(); app.advance(0);
   assert.equal(app.ui.state, 'error'); assert.match(app.ui.message, /Face tracking could not process/);
   assert.equal(app.counts.stops, 1); assert.equal(app.counts.closed, 1);
-  assert.equal(app.counts.warnings, 2); assert.equal(app.counts.resets, 1);
+  assert.equal(app.counts.warnings, 2); assert.equal(app.counts.resets, 2);
   Object.assign(options, { detectError: null, closeError: false, clearError: false });
   await app.start(); assert.equal(app.ui.state, 'running'); app.stop();
 });
@@ -134,4 +134,19 @@ test('canceling model initialization releases the camera and closes an eventual 
   app.stop(); assert.equal(app.ui.state, 'idle'); assert.equal(app.counts.stops, 1);
   release(app.pipeline); await app.settle();
   assert.equal(app.counts.closed, 1); assert.equal(app.ui.state, 'idle'); assert.equal(app.frames.size, 0);
+});
+
+
+test('hidden audience copy is skipped on mobile and resumes from the shared source on desktop', () => {
+  let desktop = false;
+  const calls = [];
+  const canvas = role => ({ width: 0, height: 0, classList: { toggle() {} },
+    getContext: () => ({ drawImage: source => calls.push([role, source]), clearRect() {} }) });
+  const presenter = new ViewPresenter([{ canvas: canvas('audience'), mirrored: false, enabled: () => desktop },
+    { canvas: canvas('host'), mirrored: true }]);
+  const source = { width: 540, height: 960 };
+  presenter.present(source);
+  assert.deepEqual(calls, [['host', source]]);
+  desktop = true; presenter.present(source);
+  assert.deepEqual(calls.slice(1), [['audience', source], ['host', source]]);
 });
