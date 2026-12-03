@@ -6,7 +6,7 @@ const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8,
 
 test('landscape, portrait, square and extra-tall sources use the largest centered 9:16 crop', () => {
   for (const [width, height] of [[1280, 720], [720, 1280], [480, 640], [640, 480], [1000, 1000], [400, 1200]]) {
-    const crop = calculateCrop(width, height);
+    const crop = calculateCrop(width, height, 9 / 16);
     near(crop.width / crop.height, 9 / 16);
     near(crop.x * 2 + crop.width, width);
     near(crop.y * 2 + crop.height, height);
@@ -18,7 +18,7 @@ test('landscape, portrait, square and extra-tall sources use the largest centere
 });
 
 test('cropped-out landmarks are omitted without changing source coordinates or mirroring x', () => {
-  const crop = calculateCrop(1280, 720);
+  const crop = calculateCrop(1280, 720, 9 / 16);
   const output = { width: 540, height: 960 };
   const outside = Object.freeze({ x: 0.1, y: 0.5, z: -0.2 });
   assert.equal(normalizedToCropPixel(outside, crop, output), null);
@@ -27,18 +27,34 @@ test('cropped-out landmarks are omitted without changing source coordinates or m
   const right = normalizedToCropPixel({ x: 0.6, y: 0.5 }, crop, output);
   assert.ok(left.x < 270 && right.x > 270);
   assert.equal(normalizedToCropPixel({ x: 0.5, y: -0.01 }, crop, output), null);
-  const tall = calculateCrop(400, 1200);
+  const tall = calculateCrop(400, 1200, 9 / 16);
   assert.equal(normalizedToCropPixel({ x: 0.5, y: 0.05 }, tall, output), null);
 });
 
 test('crop boundaries map to output boundaries; incomplete video dimensions are rejected', () => {
-  const crop = calculateCrop(1280, 720);
+  const crop = calculateCrop(1280, 720, 9 / 16);
   const output = { width: 540, height: 960 };
   const left = normalizedToCropPixel({ x: crop.x / 1280, y: 0 }, crop, output);
   const right = normalizedToCropPixel({ x: (crop.x + crop.width) / 1280, y: 1 }, crop, output);
   near(left.x, 0); near(left.y, 0); near(right.x, 540); near(right.y, 960);
   for (const size of [[0, 720], [1280, 0], [-1, 720], [NaN, 720], [Infinity, 720]]) {
-    assert.throws(() => calculateCrop(...size), RangeError);
+    assert.throws(() => calculateCrop(...size, 9 / 16), RangeError);
   }
   assert.equal(normalizedToCropPixel({ x: NaN, y: 0.5 }, crop, output), null);
+});
+
+
+test('cover follows the actual container in portrait, landscape, square and viewport changes', () => {
+  for (const [vw, vh] of [[390, 844], [393, 852], [270, 585], [844, 390], [500, 500]]) {
+    for (const [sw, sh] of [[1280, 720], [720, 1280]]) {
+      const crop = calculateCrop(sw, sh, vw / vh);
+      const scale = Math.max(vw / sw, vh / sh);
+      near(crop.width, vw / scale); near(crop.height, vh / scale);
+      const p = normalizedToCropPixel({ x: .5, y: .5 }, crop, { width: vw, height: vh });
+      near(p.x, vw / 2); near(p.y, vh / 2);
+      const edge = normalizedToCropPixel({x: crop.x / sw, y: crop.y / sh}, crop, {width: vw, height: vh});
+      near(edge.x, 0); near(edge.y, 0);
+    }
+  }
+  for (const ratio of [0, -1, NaN, Infinity, undefined]) assert.throws(() => calculateCrop(1280, 720, ratio), RangeError);
 });

@@ -1,5 +1,5 @@
 import type { PerceptionResult } from './vision.ts';
-import { calculateCrop } from './crop.ts';
+import type { CropRegion } from './crop.ts';
 
 const expressionLabels = ['jawOpen', 'mouthSmile', 'eyeBlinkLeft', 'eyeBlinkRight', 'browInnerUp', 'mouthPucker'] as const;
 type ExpressionName = typeof expressionLabels[number];
@@ -85,7 +85,7 @@ export class DebugHud {
     }));
   }
 
-  update(frame: PerceptionResult, visible = true): void {
+  update(frame: PerceptionResult, crop: CropRegion, visible = true): void {
     // Count every processed frame even when the panel is hidden; never count rAF-only ticks.
     const fps = this.fps.sample(frame.timestampMs);
     if (!visible) return;
@@ -99,7 +99,6 @@ export class DebugHud {
     this.stats.handTime.textContent = `${frame.timings.handMs.toFixed(1)} ms`;
     this.stats.faceCount.textContent = String(frame.faceCount);
     this.stats.handCount.textContent = String(frame.handCount);
-    const crop = calculateCrop(frame.sourceSize.width, frame.sourceSize.height);
     const dimension = (value: number): string => Number.isInteger(value) ? String(value) : value.toFixed(1);
     this.stats.camera.textContent = `${frame.sourceSize.width} × ${frame.sourceSize.height}`;
     this.stats.crop.textContent = `${dimension(crop.width)} × ${dimension(crop.height)}`;

@@ -71,10 +71,10 @@ function tick(timestampMs: number): void {
       lastFrameAt = timestampMs;
       if (renderer && presenter && vision) {
         const perception = vision.detect(video, timestampMs);
-        renderer.draw(video, perception, ui.landmarks.checked);
+        const crop = renderer.draw(video, ui.getViewportSize(), perception, ui.landmarks.checked);
         presenter.present(renderer.canvas);
         ui.setTracking(perception);
-        for (const hud of huds) hud.update(perception, ui.debug.checked);
+        for (const hud of huds) hud.update(perception, crop, ui.debug.checked);
       }
     }
     if (timestampMs - lastFrameAt >= FRAME_STALL_TIMEOUT_MS) throw new CameraError('stalled');

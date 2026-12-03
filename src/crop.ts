@@ -1,5 +1,3 @@
-import { CROP_ASPECT_RATIO } from './config.ts';
-
 export interface Size {
   readonly width: number;
   readonly height: number;
@@ -25,7 +23,7 @@ function requirePositive(...values: number[]): void {
 
 /** Largest centered rectangle at the requested ratio, in original video pixels. */
 export function calculateCrop(sourceWidth: number, sourceHeight: number,
-  aspectRatio = CROP_ASPECT_RATIO): CropRegion {
+  aspectRatio: number): CropRegion {
   requirePositive(sourceWidth, sourceHeight, aspectRatio);
   const width = Math.min(sourceWidth, sourceHeight * aspectRatio);
   const height = width / aspectRatio;

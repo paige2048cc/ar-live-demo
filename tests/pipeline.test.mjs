@@ -20,7 +20,7 @@ test('one original-direction scene is copied to multiple views, mirroring change
   const audience = document.createElement('canvas');
   const views = new ViewPresenter([{ canvas: host, mirrored: true }, { canvas: audience, mirrored: false }]);
   const video = { videoWidth: 1280, videoHeight: 720 };
-  scene.draw(video); views.present(scene.canvas);
+  scene.draw(video, { width: 540, height: 960 }); views.present(scene.canvas);
   assert.equal(scene.canvas.calls.length, 1);
   assert.deepEqual(scene.canvas.calls[0], [video, 437.5, 0, 405, 720, 0, 0, 540, 960]);
   assert.equal(host.calls[0][0], scene.canvas); assert.equal(audience.calls[0][0], scene.canvas);
@@ -53,10 +53,10 @@ test('landmark rendering maps full-video coordinates and omits cropped-out point
   const points = Object.freeze([Object.freeze({ x: 0.5, y: 0.5 }), Object.freeze({ x: 0.1, y: 0.5 })]);
   const result = { faceLandmarks: [points], hands: [] };
   const scene = new SceneRenderer();
-  scene.draw({ videoWidth: 1280, videoHeight: 720 }, result);
+  scene.draw({ videoWidth: 1280, videoHeight: 720 }, { width: 540, height: 960 }, result);
   assert.equal(arcs.length, 1); assert.equal(arcs[0][0], 270); assert.equal(arcs[0][1], 480);
   assert.equal(result.faceLandmarks[0].length, 2);
-  scene.draw({ videoWidth: 1280, videoHeight: 720 }, result, false);
+  scene.draw({ videoWidth: 1280, videoHeight: 720 }, { width: 540, height: 960 }, result, false);
   assert.equal(arcs.length, 1, 'turning off landmarks leaves the perception result untouched');
 });
 
@@ -72,7 +72,7 @@ test('hand points and connections use the same crop mapping, including at portra
     Object.freeze({ x: 0.5, y: 0.5 }), Object.freeze({ x: 0.1, y: 0.5 })]);
   const result = { faceLandmarks: [], hands: [{ landmarks: points, handedness: 'Left', confidence: 1 }] };
   const scene = new SceneRenderer();
-  scene.draw({ videoWidth: 1280, videoHeight: 720 }, result);
+  scene.draw({ videoWidth: 1280, videoHeight: 720 }, { width: 540, height: 960 }, result);
   assert.equal(arcs.length, 2); assert.equal(arcs[0][0], 0); assert.equal(arcs[1][0], 270);
   assert.deepEqual(lines, [[270, 480]], 'connections with cropped-out endpoints are omitted');
   assert.equal(result.hands[0].landmarks.length, 3);
@@ -149,4 +149,21 @@ test('hidden audience copy is skipped on mobile and resumes from the shared sour
   assert.deepEqual(calls, [['host', source]]);
   desktop = true; presenter.present(source);
   assert.deepEqual(calls.slice(1), [['audience', source], ['host', source]]);
+});
+
+
+test('resizing the container changes the shared crop, buffer and landmark projection together', () => {
+  const arcs = [], images = [];
+  globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ({
+    drawImage(...args) { images.push(args); }, beginPath() {}, moveTo() {}, arc(...args) { arcs.push(args); }, fill() {}, stroke() {},
+  }) }) };
+  const scene = new SceneRenderer(), video = { videoWidth: 1280, videoHeight: 720 };
+  const perception = { faceLandmarks: [[{ x: .5, y: .5 }]], hands: [] };
+  for (const size of [{width: 270, height: 585}, {width: 390, height: 844}, {width: 844, height: 390}]) {
+    const crop = scene.draw(video, size, perception);
+    assert.ok(Math.abs(crop.width / crop.height - size.width / size.height) < 1e-8);
+    assert.equal(scene.canvas.width, 540); assert.equal(scene.canvas.height, Math.round(540 * size.height / size.width));
+    assert.ok(Math.abs(arcs.at(-1)[0] - 270) < 1e-8); assert.ok(Math.abs(arcs.at(-1)[1] - scene.canvas.height / 2) < 1e-8);
+    assert.deepEqual(images.at(-1).slice(1), [crop.x, crop.y, crop.width, crop.height, 0, 0, 540, scene.canvas.height]);
+  }
 });

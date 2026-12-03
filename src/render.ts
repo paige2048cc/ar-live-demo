@@ -1,5 +1,5 @@
-import { OUTPUT_SIZE } from './config.ts';
-import { calculateCrop, normalizedToCropPixel, type CropRegion } from './crop.ts';
+import { RENDER_WIDTH } from './config.ts';
+import { calculateCrop, normalizedToCropPixel, type Size, type CropRegion } from './crop.ts';
 import type { PerceptionResult } from './vision.ts';
 
 // MediaPipe's 21-point hand topology. Every endpoint uses the crop conversion.
@@ -15,15 +15,16 @@ export class SceneRenderer {
   private readonly context: CanvasRenderingContext2D;
 
   constructor() {
-    this.canvas.width = OUTPUT_SIZE.width;
-    this.canvas.height = OUTPUT_SIZE.height;
     const context = this.canvas.getContext('2d', { alpha: false });
     if (!context) throw new Error('Canvas rendering is unavailable. Try another browser.');
     this.context = context;
   }
 
-  draw(video: HTMLVideoElement, perception: PerceptionResult | null = null, showLandmarks = true): CropRegion {
-    const crop = calculateCrop(video.videoWidth, video.videoHeight);
+  draw(video: HTMLVideoElement, viewport: Size, perception: PerceptionResult | null = null, showLandmarks = true): CropRegion {
+    const crop = calculateCrop(video.videoWidth, video.videoHeight, viewport.width / viewport.height);
+    const height = Math.max(1, Math.round(RENDER_WIDTH * viewport.height / viewport.width));
+    if (this.canvas.width !== RENDER_WIDTH) this.canvas.width = RENDER_WIDTH;
+    if (this.canvas.height !== height) this.canvas.height = height;
     this.context.drawImage(video, crop.x, crop.y, crop.width, crop.height,
       0, 0, this.canvas.width, this.canvas.height);
     if (showLandmarks && perception) {
