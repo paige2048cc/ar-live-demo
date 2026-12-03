@@ -419,10 +419,10 @@
     }
   },
   "phone": {
-    "device": "iPhone 13 Pro",
+    "device": "iPhone 15 Pro",
     "browser": "Safari",
-    "iOS": null,
-    "source": "user-reported physical-device test on 2026-12-03 Asia/Tokyo",
+    "iOS": "27.2.1",
+    "source": "user-reported physical-device test on 2026-12-03 Asia/Tokyo; device and iOS corrected by user",
     "measurement": {
       "startup_seconds_approx": 30,
       "fps_observations": [
@@ -457,13 +457,13 @@
       "workload": "User raised both hands; exact Faces/Hands counters were not separately reported."
     }
   },
-  "status": "M4 implementation and dual-device baseline recorded; iPhone startup retest pending",
+  "status": "dual-device baseline and iPhone startup retest recorded; startup UX acceptance pending",
   "validation": {
     "automated_tests": 36,
     "build": "passed",
     "deployment_resource_sha256": "passed",
     "browser_fault_results": "ar-m4-fault-results.json",
-    "phone_status": "physical-device data received; iOS version not provided"
+    "phone_status": "iPhone 15 Pro / iOS 27.2.1 / Safari measurements and startup retest received"
   },
   "baseline_commit": "f3ad6e9f7d8761caaaa554d62f380d84d5240011",
   "startup_optimization": {
@@ -484,6 +484,13 @@
         }
       ]
     },
-    "iPhone_startup_after_change": null
+    "iPhone_startup_after_change": {
+      "source": "user report on 2026-12-03 Asia/Tokyo",
+      "first_start_description": "十几秒 (reported approximately, exact timing not provided)",
+      "cached_start_seconds_range": [
+        1,
+        2
+      ]
+    }
   }
 }

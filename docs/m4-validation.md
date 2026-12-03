@@ -1,6 +1,6 @@
 # M4 validation
 
-M4 covers error recovery and physical-device performance measurements. Both device baselines are recorded. The iPhone report also identified slow initial startup; a startup-only optimization is included for acceptance testing. The iOS version and post-change iPhone loading times are still unverified.
+M4 covers error recovery and physical-device performance measurements. Both device baselines are recorded. The iPhone report also identified slow initial startup; a startup-only optimization is included for acceptance testing. The user subsequently confirmed iPhone 15 Pro / iOS 27.2.1: first startup still takes approximately ten-plus seconds; cached startup takes 1–2 s.
 
 ## Verification
 
@@ -15,8 +15,8 @@ Measurements below were collected on baseline commit `f3ad6e9`, before startup-o
 
 | Item | Desktop | iPhone |
 | --- | --- | --- |
-| Device | MacBook Air, Apple M5, 24 GB | iPhone 13 Pro |
-| OS | macOS 26.6.2 | iOS version not provided |
+| Device | MacBook Air, Apple M5, 24 GB | iPhone 15 Pro |
+| OS | macOS 26.6.2 | iOS 27.2.1 |
 | Browser | Chrome 158.0.8127.91 | Safari |
 | Camera | 1280 × 720 | 720 × 1280 |
 | Crop | 405 × 720 | 720 × 1280, derived from reported input ratio |
@@ -37,11 +37,11 @@ The previous loader fetched the hand model after face initialization. Downloads 
 
 Model URLs include the committed model SHA-256; wasm loader/binary URLs include the exact SDK version from package.json. Vercel gives these versioned URLs a long-lived browser cache. Unversioned URLs retain their existing policy. Runtime resources remain same-origin and retain their required public paths. The runtime was already compressed by Vercel, so no additional compression pipeline was added.
 
-These changes preserve camera resolution, model precision, delegate preference and inference frequency. They target downloading and repeated startup. A first visit still needs network transfer and Safari compilation. Post-change iPhone loading times must be tested on the actual device before claiming a speed improvement there.
+These changes preserve camera resolution, model precision, delegate preference and inference frequency. They target downloading and repeated startup. A first visit still needs network transfer and Safari compilation. The user-reported post-change iPhone test confirms a 1–2 s cached start, with a first start still taking ten-plus seconds. No exact first-start timing or network/compilation trace was supplied.
 
 
 ## Post-change desktop startup check
 
 On the same desktop Chrome profile, a first use of the new versioned resource URLs took approximately 7.201 s from clicking Start camera until the Stop camera control became visible. After stopping and reloading the page, the same check took approximately 0.494 s. Browser cache was not cleared, and these are not clean-profile or iPhone timings. Both GPU tasks ran successfully. Versioned runtime resources passed online SHA-256, MIME and cache-header verification.
 
-M4 implementation and baseline records are ready for user acceptance. The remaining device-specific check is post-change iPhone startup, including a first start and a start after page reload. The iOS version is recorded as unknown until provided.
+M4 implementation and baseline records are ready for user acceptance. The physical iPhone startup retest is recorded above. Startup UX remains pending acceptance: moving preparation into the broadcaster pre-live phase has been discussed but is not implemented.
