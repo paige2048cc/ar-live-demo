@@ -5,6 +5,7 @@ import { GiftScheduler } from './gifts/scheduler.ts';
 import './style.css';
 import { CameraError, getCameraAvailabilityError, startCamera, stopCamera, toCameraError } from './camera.ts';
 import { calculateStage } from './crop.ts';
+import type { ParticleFireTest } from './experiments/particle-fire/f0.ts';
 import type { PerceptionResult } from './vision.ts';
 import { FRAME_STALL_TIMEOUT_MS } from './config.ts';
 import { createCameraLayout, type AppState } from './layout.ts';
@@ -54,6 +55,20 @@ let handsRequested = false;
 const deferredTracking = new Set<number>();
 let stageDirty = true;
 let latestPerception: PerceptionResult | null = null;
+let blowTest: ParticleFireTest | null = null;
+let disposed = false;
+if (new URLSearchParams(window.location.search).get('fire-test') === '1') {
+  const host = root.querySelector<HTMLElement>('[data-viewport="host"]');
+  if (host) void import('./experiments/particle-fire/f0.ts').then(({ ParticleFireTest }) => {
+    if (disposed) return;
+    blowTest = new ParticleFireTest(host);
+    blowTest.setRunning(state === 'running');
+    ui.landmarks.checked = false;
+    for (const note of root.querySelectorAll('.permission-note, [data-camera-guide] span')) {
+      note.textContent = 'Start the camera, then enable the microphone in the F0 panel. Analysis stays in this browser.';
+    }
+  }).catch(error => console.warn('Could not load the blow test.', error));
+}
 const unsubscribeGiftStatus = gifts.onChange(status => { ui.setGiftStatus(status); stageDirty = true; });
 function drawGift(timestampMs: number, perception: PerceptionResult): void {
   if (!renderer || !gifts.needsFrame) return;
@@ -72,17 +87,20 @@ function afterPresentation(action: () => void): void {
 
 function setState(next: AppState, message = ''): void {
   state = next;
+  blowTest?.setRunning(next === 'running');
   ui.setState(next, message);
 }
 
 function pauseLoop(): void {
   gifts.pause();
+  blowTest?.pause();
   if (animationFrame !== null) cancelAnimationFrame(animationFrame);
   animationFrame = null;
 }
 
 function stop(): void {
   void gifts.stop();
+  blowTest?.stop();
   measurement?.finish('canceled');
   pending?.abort();
   pending = null;
@@ -124,6 +142,7 @@ function tick(timestampMs: number): void {
         latestPerception = perception; stageDirty = false;
         const crop = renderer.draw(video, ui.getViewportSize(), perception, ui.landmarks.checked);
         drawGift(timestampMs, perception);
+        blowTest?.draw(renderer.drawingContext, perception);
         presenter.present(renderer.canvas); painted = true;
         if (!firstPresented) {
           firstPresented = true;
@@ -170,11 +189,12 @@ function tick(timestampMs: number): void {
     }
     // Reproject the last result on resize even when the video has no new frame.
     // This never invokes models or adds another FPS sample.
-    if (!painted && (stageDirty || gifts.needsFrame) && latestPerception && renderer && presenter) {
+    if (!painted && (stageDirty || gifts.needsFrame || blowTest?.needsFrame) && latestPerception && renderer && presenter) {
       const stage = calculateStage(latestPerception.sourceSize, ui.getViewportSize());
       latestPerception = { ...latestPerception, stage };
       const crop = renderer.draw(video, stage, latestPerception, ui.landmarks.checked);
       drawGift(timestampMs, latestPerception);
+      blowTest?.draw(renderer.drawingContext, latestPerception);
       presenter.present(renderer.canvas);
       for (const hud of huds) hud.update(latestPerception, crop, ui.debug.checked);
       stageDirty = false;
@@ -243,6 +263,7 @@ document.addEventListener('visibilitychange', () => {
     const activeStream = stream;
     void video.play().then(() => {
       if (stream !== activeStream || document.hidden || state !== 'paused') return;
+      blowTest?.pause();
       setState('running');
       resumeLoop();
     }).catch((error: unknown) => {
@@ -255,7 +276,7 @@ video.addEventListener('error', () => { if (stream) fail(new CameraError('interr
 
 // Also covers back/forward cache: return to an explicit Start action.
 window.addEventListener('pagehide', () => { stop(); preparation?.dispose(); preparation = null; setState('idle'); });
-if (import.meta.hot) import.meta.hot.dispose(() => { stop(); void gifts.dispose(); unsubscribeGiftStatus(); unsubscribeViewport(); preparation?.dispose(); for (const hud of huds) hud.dispose(); ui.dispose(); });
+if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; stop(); blowTest?.dispose(); void gifts.dispose(); unsubscribeGiftStatus(); unsubscribeViewport(); preparation?.dispose(); for (const hud of huds) hud.dispose(); ui.dispose(); });
 const availabilityError = getCameraAvailabilityError();
 if (availabilityError) setState('error', availabilityError.message);
 else prepare();

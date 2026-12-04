@@ -149,3 +149,27 @@ figcaption { margin-top:10px; display:flex; justify-content:space-between; gap:4
 .gift-debug fieldset { margin: 8px 0; padding: 8px; border: 1px solid #ffffff40; }
 .gift-debug label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
 .gift-debug input, .gift-debug select { max-width: 100px; }
+
+/* Optional F0 diagnostics on the unmirrored host overlay. */
+.blow-test {
+  position: absolute;
+  top: max(24%, calc(env(safe-area-inset-top) + 5rem));
+  inset-inline: 0.75rem;
+  z-index: 12;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.75rem;
+  background: rgb(13 21 29 / 88%);
+  color: white;
+  font-size: 0.75rem;
+}
+.blow-test summary { cursor: pointer; font-weight: 700; }
+.blow-test button {
+  margin: 0.4rem 0.4rem 0 0;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid rgb(255 255 255 / 45%);
+  border-radius: 0.4rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.blow-test p { margin: 0.4rem 0 0; white-space: pre-line; font-variant-numeric: tabular-nums; }
