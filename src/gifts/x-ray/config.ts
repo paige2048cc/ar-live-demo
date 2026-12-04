@@ -2,11 +2,11 @@ import type { GiftParameter, ParameterValue } from '../types.ts';
 
 /** All X-Ray tuning lives here. Lens/emoji values are reserved for X2. */
 export const XRAY = {
-  durationMs: 30_000, fadeMs: 650, maskOpacity: 0.1, glowIntensity: 1.1,
+  durationMs: 30_000, fadeMs: 650, maskOpacity: 0.1, glowIntensity: 1.45,
   smoothingMs: 48, reacquireMs: 220, jumpDistance: 0.22,
   lensFactor: 1.1, lensSoftness: 0.48, easterEggProbability: 0.1,
-  edgePower: 2.2, coreAlpha: 0.035, rimAlpha: 0.85,
-  coreColor: [0.40, 0.78, 0.95], rimColor: [0.92, 0.99, 1.0], maskColor: [3, 17, 24],
+  edgePower: 1.25, coreAlpha: 0.12, rimAlpha: 1.15,
+  coreColor: [0.72, 0.90, 1.0], rimColor: [1.0, 1.0, 1.0], maskColor: [3, 17, 24],
   maskFingerWidth: 0.16, depthScale: 1,
   metadataUrl: '/assets/xray/hand.json', binaryUrl: '/assets/xray/hand.bin',
 } as const;

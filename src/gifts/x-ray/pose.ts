@@ -46,7 +46,9 @@ export class HandSmoother {
 export function projectHand(hand: SmoothedHand, stage: Stage): readonly (Vector3 | null)[] {
   const depth = stage.crop.sourceWidth * stage.width / stage.crop.width * XRAY.depthScale;
   return hand.points.map(([x,y,z]) => {
-    const point = normalizedToStagePixel({x,y},stage);
+    // An off-stage joint is still a valid pose anchor. Dropping it hides whole palms
+    // and invalidates every finger's knuckle-based roll. WebGL clips the geometry.
+    const point = normalizedToStagePixel({x,y},stage,{clip:false});
     return point ? new Vector3(point.x, stage.height-point.y, -z*depth) : null;
   });
 }

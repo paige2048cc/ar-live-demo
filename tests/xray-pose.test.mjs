@@ -6,7 +6,7 @@ import {HandSmoother,projectHand,palmMatrix,boneMatrix} from '../src/gifts/x-ray
 import {decodeHandData} from '../src/gifts/x-ray/model.ts';
 import {createBoneGeometry} from '../src/gifts/x-ray/effect.ts';
 import {fadeOpacity,XRAY} from '../src/gifts/x-ray/config.ts';
-import {calculateStage} from '../src/shared/stage.ts';
+import {calculateStage, normalizedToStagePixel} from '../src/shared/stage.ts';
 const metadata=JSON.parse(await readFile(new URL('../public/assets/xray/hand.json',import.meta.url)));
 const bytes=await readFile(new URL('../public/assets/xray/hand.bin',import.meta.url));
 const buffer=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
@@ -64,15 +64,43 @@ test('two hand slots remain stable when detector order reverses and no duplicate
   const reversed=filter.update([b,a],33);assert.equal(reversed[0].handedness,'Left');assert.equal(reversed[1].handedness,'Right');
   const single=filter.update([b],66);assert.equal(single[0],null);assert.equal(single[1].handedness,'Right');
 });
-test('projection follows cover crop and resize with no repeated X mirror; off-stage joints stay omitted',()=> {
+test('projection follows cover crop and resize without X mirroring; pose anchors remain off-stage',()=> {
   const smoother=new HandSmoother();const smoothed=smoother.update([hand(.49)],0)[0];
   for(const size of [{width:393,height:852},{width:852,height:393}]) {
     const stage=calculateStage({width:1280,height:720},size),points=projectHand(smoothed,stage);
     assert.ok(points[0].x<points[20].x);near(points[0],new Vector3((.49*1280-stage.crop.x)/stage.crop.width*size.width,size.height/2,0));
   }
   const stage=calculateStage({width:1280,height:720},{width:393,height:852});
-  assert.ok(projectHand({points:[[0,.5,0]],handedness:'Right'},stage).every(p=>p===null));
+  assert.ok(projectHand({points:[[0,.5,0]],handedness:'Right'},stage)[0].x<0);
+  assert.equal(normalizedToStagePixel({x:0,y:.5},stage),null,'debug landmarks still omit off-stage points');
 });
 test('mode uses configured 30 second duration and a continuous final fade',()=> {
   assert.equal(XRAY.durationMs,30000);assert.equal(fadeOpacity(10000),1);assert.equal(fadeOpacity(XRAY.fadeMs/2),.5);assert.equal(fadeOpacity(0),0);
+});
+
+
+test('partial palm remains solvable when wrist leaves the crop; visible fingers survive hidden knuckles',()=> {
+  const stage=calculateStage({width:1280,height:720},{width:393,height:852});
+  const raw=Array.from({length:21},(_,i)=>[.50+(i%4)*.01,1.15-i*.01,-.001*i]);
+  raw[0]=[.5,1.2,0];raw[5]=[.46,1.05,0];raw[17]=[.56,1.04,0];
+  raw[6]=[.46,.92,-.01];raw[7]=[.46,.8,-.02];raw[8]=[.46,.7,-.03];
+  const points=projectHand({points:raw,handedness:'Right'},stage);
+  assert.ok(points[0].y<0 && points[5].y<0 && points[17].y<0);
+  const palm=palmMatrix(points,data.indexAnchor,data.littleAnchor);assert.ok(palm);
+  const finger=boneMatrix(points[6],points[7],points[5],points[17]);assert.ok(finger);
+  near(new Vector3().applyMatrix4(finger),points[6]);near(new Vector3(1,0,0).applyMatrix4(finger),points[7]);
+  assert.equal(normalizedToStagePixel({x:raw[5][0],y:raw[5][1]},stage),null);
+  assert.equal(raw[0][1],1.2,'pose conversion must not clamp or change perception');
+});
+
+test('bone endpoint crossing a crop boundary stays continuous instead of hiding the entire bone',()=> {
+  const stage=calculateStage({width:1280,height:720},{width:393,height:852});
+  for(const y of [.999,1,1.001]) {
+    const raw=Array.from({length:21},()=>[.5,.8,0]);
+    raw[0]=[.5,1.2,0];raw[5]=[.44,1.05,0];raw[17]=[.56,1.05,0];
+    raw[6]=[.46,y,0];raw[7]=[.46,.8,0];
+    const points=projectHand({points:raw,handedness:'Left'},stage);
+    assert.ok(boneMatrix(points[6],points[7],points[5],points[17]),`joint y=${y} must not erase the visible segment`);
+    assert.ok(palmMatrix(points,data.indexAnchor,data.littleAnchor));
+  }
 });
