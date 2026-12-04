@@ -1,7 +1,8 @@
 import { normalizedToStagePixel, type Point } from '../../shared/stage.ts';
 import type { ResourceScope } from '../resources.ts';
 import type { GiftFrame, ParameterValue } from '../types.ts';
-import { FISHEYE, FISHEYE_PARAMETERS, HEIGHT_FIELD, fisheyeParameter, type FisheyeParameter } from './config.ts';
+import { FACE_EXPRESSION_WARP, FISHEYE, FISHEYE_PARAMETERS, HEIGHT_FIELD, fisheyeParameter, type FisheyeParameter } from './config.ts';
+import { FisheyeExpressions } from './expressions.ts';
 import { MirrorHeightField } from './height-field.ts';
 import { fragmentShader, vertexShader } from './shader.ts';
 
@@ -40,6 +41,9 @@ export function createFisheyeEffect(resources: ResourceScope) {
   const aspect = uniform('uAspect'), crop = uniform('uCrop'), focus = uniform('uFocus');
   const rim = uniform('uRim'), fit = uniform('uFit'), strength = uniform('uStrength');
   const progress = uniform('uProgress'), vignette = uniform('uVignette'), glare = uniform('uGlare');
+  const jaw = uniform('uJaw'), leftEye = uniform('uLeftEye'), rightEye = uniform('uRightEye');
+  const pucker = uniform('uPucker'), angry = uniform('uAngry');
+  gl.uniform1f(uniform('uExpressionEdgeFade'), FACE_EXPRESSION_WARP.edgeFadeStart);
   const waveRefraction = uniform('uWaveRefraction');
   gl.uniform1i(uniform('uCamera'), 0);
   gl.uniform1i(uniform('uHeight'), 1);
@@ -57,6 +61,7 @@ export function createFisheyeEffect(resources: ResourceScope) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
+  const expressions = new FisheyeExpressions();
   const field = new MirrorHeightField();
   const heightTexture = gl.createTexture();
   if (!heightTexture) throw new Error('Could not allocate the Fisheye Mirror height texture.');
@@ -128,6 +133,12 @@ export function createFisheyeEffect(resources: ResourceScope) {
       gl.uniform1f(progress, blend);
       gl.uniform1f(vignette, options.vignette);
       gl.uniform1f(glare, options.glare);
+      const warp = expressions.update(frame.perception, stage, scale, inner, frame.deltaMs, options);
+      gl.uniform4f(jaw, ...warp.jaw);
+      gl.uniform4f(leftEye, ...warp.leftEye);
+      gl.uniform4f(rightEye, ...warp.rightEye);
+      gl.uniform4f(pucker, ...warp.pucker);
+      gl.uniform4f(angry, ...warp.angry);
       const heights = field.advance(frame.deltaMs, options);
       if (heights) {
         gl.activeTexture(gl.TEXTURE1);
@@ -137,6 +148,7 @@ export function createFisheyeEffect(resources: ResourceScope) {
       gl.uniform1f(waveRefraction, field.active ? options.waveRefraction : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       frame.context.drawImage(surface, 0, 0, stage.width, stage.height);
+      return warp.diagnostics;
     },
   };
 }

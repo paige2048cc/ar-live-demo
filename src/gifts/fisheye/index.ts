@@ -17,7 +17,12 @@ export default defineGift({
     context.signal.throwIfAborted();
     return createFisheyeEffect(context.resources);
   },
-  onFrame(frame, effect, context) { effect.draw(frame, context.parameters); },
+  onFrame(frame, effect, context) {
+    const amounts = effect.draw(frame, context.parameters);
+    if (amounts) context.setDiagnostics(Object.fromEntries(
+      Object.entries(amounts).map(([name, amount]) => [name, Number(amount.toFixed(3))]),
+    ));
+  },
   onDebugAction(effect, context) {
     const parameters = context.parameters;
     const x = fisheyeParameter(parameters, 'testPressX');

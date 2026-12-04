@@ -18,6 +18,16 @@ const settings = [
   { id: 'testPressY', label: 'Test press Y', default: 0, min: -0.9, max: 0.9, step: 0.05 },
   { id: 'testPressRadius', label: 'Test press radius', default: 0.24, min: 0.07, max: 0.6, step: 0.01 },
   { id: 'testPressDepth', label: 'Test press depth', default: 0.28, min: 0.03, max: 0.65, step: 0.01 },
+  { id: 'jawBulge', label: 'Open mouth bulge', default: 0.68, min: 0, max: 0.75, step: 0.01 },
+  { id: 'eyeBulge', label: 'Wide eye bulge', default: 0.50, min: 0, max: 0.75, step: 0.01 },
+  { id: 'puckerBulge', label: 'Pucker bulge', default: 0.60, min: 0, max: 0.75, step: 0.01 },
+  { id: 'angryPinch', label: 'Angry face shrink', default: 0.65, min: 0, max: 1, step: 0.01 },
+  { id: 'jawRadius', label: 'Open mouth radius', default: 0.31, min: 0.15, max: 0.65, step: 0.01 },
+  { id: 'eyeRadius', label: 'Wide eye radius', default: 0.16, min: 0.08, max: 0.35, step: 0.01 },
+  { id: 'puckerRadius', label: 'Pucker radius', default: 0.19, min: 0.08, max: 0.48, step: 0.01 },
+  { id: 'angryRadius', label: 'Angry face radius', default: 0.67, min: 0.35, max: 1, step: 0.01 },
+  { id: 'expressionHz', label: 'Expression spring frequency (Hz)', default: 3.6, min: 1, max: 8, step: 0.1 },
+  { id: 'expressionDamping', label: 'Expression spring damping', default: 0.60, min: 0.37, max: 0.95, step: 0.01 },
 ] as const;
 
 export const FISHEYE_PARAMETERS = settings.map(setting => ({ ...setting, kind: 'number' as const })) satisfies readonly GiftParameter[];
@@ -43,4 +53,21 @@ export const HEIGHT_FIELD = {
   maxStepsPerFrame: 8,
   restThreshold: 0.0001,
   edgeFadeStart: 0.82,
+} as const;
+
+
+// Landmark indices use MediaPipe's anatomical left/right. Positions stay in
+// original-camera coordinates until projection into the shader's source space.
+export const FACE_EXPRESSION_WARP = {
+  edgeFadeStart: 0.82,
+  restThreshold: 0.0001,
+  mouth: [13, 14, 61, 291],
+  lips: [13, 14],
+  leftEye: [362, 263, 386, 374],
+  rightEye: [33, 133, 159, 145],
+  face: [234, 454, 10, 152],
+  cheekPair: [234, 454],
+  verticalPair: [10, 152],
+  verticalWidthRatio: 0.78,
+  browToEye: 0.68,
 } as const;

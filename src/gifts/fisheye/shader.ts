@@ -28,6 +28,19 @@ uniform float uVignette;
 uniform float uGlare;
 uniform vec3 uBackground;
 uniform vec3 uRimColor;
+uniform vec4 uJaw;
+uniform vec4 uLeftEye;
+uniform vec4 uRightEye;
+uniform vec4 uPucker;
+uniform vec4 uAngry;
+uniform float uExpressionEdgeFade;
+
+vec2 deformExpression(vec2 source, vec4 lobe, float glassMask) {
+  if (lobe.w == 0.0) return source;
+  vec2 delta = source - lobe.xy;
+  vec2 normalized = delta / lobe.z;
+  return source - delta * (lobe.w * exp(-0.5 * dot(normalized, normalized)) * glassMask);
+}
 
 void main() {
   vec2 point = (vUv - 0.5) * uAspect;
@@ -43,6 +56,14 @@ void main() {
   float edge = sqrt(max(0.0, 1.0 - dot(uFocus, uFocus) + projection * projection)) - projection;
   float t = min(length(delta) / max(edge, 0.00001), 1.0);
   vec2 source = uFocus + direction * edge * t * (1.0 + uStrength * t * t) / (1.0 + uStrength);
+  if (radius < inner) {
+    float glassMask = 1.0 - smoothstep(uExpressionEdgeFade, 1.0, radius / inner);
+    source = deformExpression(source, uAngry, glassMask);
+    source = deformExpression(source, uJaw, glassMask);
+    source = deformExpression(source, uPucker, glassMask);
+    source = deformExpression(source, uLeftEye, glassMask);
+    source = deformExpression(source, uRightEye, glassMask);
+  }
   // Sample both sides of each axis in original-direction glass space.
   if (radius < inner && uWaveRefraction > 0.0) {
     vec2 gridSize = vec2(textureSize(uHeight, 0));
