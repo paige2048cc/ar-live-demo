@@ -19,7 +19,7 @@ interface Run {
   phase: 'entering' | 'active' | 'exiting'; remaining: number; elapsed: number;
   enter: Promise<void>; exit?: Promise<void>; diagnostics: Readonly<Record<string, ParameterValue | null>>;
 }
-export type FrameInput = Pick<GiftFrame, 'perception' | 'stage' | 'canvas' | 'context' | 'obstacles'>;
+export type FrameInput = Pick<GiftFrame, 'perception' | 'stage' | 'video' | 'canvas' | 'context' | 'obstacles'>;
 /** One lifecycle at a time, including async entry and cleanup. Uses the app's sole rAF. */
 export class GiftScheduler {
   private current: Run | null = null;

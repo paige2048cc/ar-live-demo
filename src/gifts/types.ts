@@ -18,6 +18,8 @@ export interface GiftFrame {
   readonly timestampMs: number; readonly deltaMs: number; readonly elapsedMs: number; readonly remainingMs: number;
   readonly perception: PerceptionResult; readonly stage: Stage; readonly bounds: StageBounds;
   readonly obstacles: readonly ViewObstacles[];
+  /** Full camera frame before crop, debug drawing, or view mirroring. */
+  readonly video: HTMLVideoElement;
   /** Draw once into this original-direction stage; never draw text or flip X. */
   readonly canvas: HTMLCanvasElement; readonly context: CanvasRenderingContext2D;
 }

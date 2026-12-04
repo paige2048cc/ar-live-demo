@@ -57,7 +57,7 @@ let latestPerception: PerceptionResult | null = null;
 const unsubscribeGiftStatus = gifts.onChange(status => { ui.setGiftStatus(status); stageDirty = true; });
 function drawGift(timestampMs: number, perception: PerceptionResult): void {
   if (!renderer || !gifts.needsFrame) return;
-  gifts.frame(timestampMs, {perception, stage: perception.stage, canvas: renderer.canvas,
+  gifts.frame(timestampMs, {perception, stage: perception.stage, video, canvas: renderer.canvas,
     context: renderer.drawingContext, get obstacles() { return ui.getObstacles(perception.stage); }});
 }
 const unsubscribeViewport = ui.onViewportChange(() => { stageDirty = true; });
