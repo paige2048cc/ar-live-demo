@@ -39,12 +39,15 @@ export function readHand(hand: HandObservation, stage: Stage): HandSample | null
   const extension = DIGITS.slice(1).map(([a, b, c, d]) => {
     const base = joints[a]!, p = joints[b]!, q = joints[c]!, tip = joints[d]!;
     const path = length(base, p) + length(p, q) + length(q, tip);
-    return path > 2 ? length(base, tip) / path : 0.75;
+    return {
+      straightness: path > 2 ? length(base, tip) / path : 0.75,
+      reach: length(wrist, tip) / Math.max(1, length(wrist, base)),
+    };
   });
   return {
     wrist, palm, span, tips: DIGITS.map(digit => joints[digit[3]]!), label: hand.handedness,
-    open: extension.filter(value => value > 0.86).length >= 3,
-    closed: extension.filter(value => value < 0.69).length >= 3,
+    open: extension.filter(finger => finger.straightness > 0.83 && finger.reach > 1.20).length >= 3,
+    closed: extension.filter(finger => finger.straightness < 0.74 || finger.reach < 1.09).length >= 3,
   };
 }
 
@@ -66,7 +69,6 @@ interface Grab {
   at: number;
   origin: Point;
   closedAt: number | null;
-  held: boolean;
 }
 export interface TrackedHand {
   sample: HandSample;
@@ -144,19 +146,29 @@ export class HandInteraction {
         resetCandidates(hand);
         continue;
       }
-      this.updateGrab(hand, head, now);
-      this.updateTips(hand, head, now);
+      if (this.updateGrab(hand, head, now)) {
+        this.clearTipCandidates(hand);
+      } else if (!hand.palmFire && !hand.digits.some(digit => digit.flame)) {
+        this.updateTips(hand, head, now);
+      }
+    }
+  }
+
+  private clearTipCandidates(hand: TrackedHand): void {
+    for (const digit of hand.digits) {
+      digit.armed = false;
+      digit.contact = null;
     }
   }
 
   private updateTips(hand: TrackedHand, head: HeadPose, now: number): void {
     const center = headPoint(head, 0, 0.25, 0.70);
     const { span, tips } = hand.sample;
-    // Hand and face depth outputs have independent origins. Relative apparent size
-    // rejects obvious foreground/background mismatches without comparing their Z values.
+    // Apparent hand size rejects obvious distance mismatches. Face and hand Z
+    // estimates have independent origins and cannot be compared directly.
     const plausible = span / head.scale >= 0.21 && span / head.scale <= 1.16;
+    let choice: { index: number; range: number } | null = null;
     for (const [i, digit] of hand.digits.entries()) {
-      if (digit.flame) continue;
       const tip = tips[i]!;
       const range = Math.hypot((tip.x - center.x) / (head.scale * 0.53), (tip.y - center.y) / (head.scale * 0.55));
       if (range > 1.18 || !plausible) {
@@ -165,53 +177,55 @@ export class HandInteraction {
         continue;
       }
       if (!digit.armed || range > 1) { digit.contact = null; continue; }
-      digit.contact ??= { at: now, start: tip };
-      if (distance(digit.contact.start, tip) > head.scale * 0.27) {
+      if (!digit.contact || distance(digit.contact.start, tip) > head.scale * 0.27) {
         digit.contact = { at: now, start: tip };
-      } else if (now - digit.contact.at >= HAND_FIRE.touchMs) {
-        digit.flame = { litAt: now, origin: {
-          x: tip.x + (center.x - tip.x) * 0.31,
-          y: tip.y + (center.y - tip.y) * 0.31,
-        } };
-        digit.contact = null;
-        digit.armed = false;
+      } else if (now - digit.contact.at >= HAND_FIRE.touchMs &&
+        (!choice || choice.index === 0 || (i > 0 && range < choice.range))) {
+        choice = { index: i, range };
       }
     }
+    // Let a concurrently arriving non-thumb finish its contact before accepting the thumb.
+    if (!choice) return;
+    const thumbContact = hand.digits[0]!.contact;
+    if (choice.index === 0 && thumbContact && now - thumbContact.at < HAND_FIRE.touchMs * 2
+      && hand.digits.slice(1).some(digit => digit.contact)) return;
+    const tip = tips[choice.index]!;
+    hand.digits[choice.index]!.flame = {
+      litAt: now,
+      origin: { x: tip.x + (center.x - tip.x) * 0.31, y: tip.y + (center.y - tip.y) * 0.31 },
+    };
+    this.clearTipCandidates(hand);
   }
 
-  private updateGrab(hand: TrackedHand, head: HeadPose, now: number): void {
+  private updateGrab(hand: TrackedHand, head: HeadPose, now: number): boolean {
+    if (hand.palmFire) return true;
     const { palm, open, closed, span } = hand.sample;
-    const crown = headPoint(head, 0, -0.75, 0);
-    const range = Math.hypot((palm.x - crown.x) / (head.scale * 0.68), (palm.y - crown.y) / (head.scale * 0.48));
-    const plausible = span / head.scale >= 0.21 && span / head.scale <= 1.16;
-    if (hand.grab?.held) {
-      if (now - hand.grab.at > HAND_FIRE.grabWindowMs || !plausible) {
-        hand.grab = null;
-      } else if (range > 1.14) {
-        hand.palmFire = { litAt: hand.grab.closedAt!, origin: hand.grab.origin };
-        hand.grab = null;
-        for (const digit of hand.digits) {
-          digit.flame = null;
-          digit.armed = false;
-          digit.contact = null;
-        }
-      } else if (open) {
-        hand.grab = null;
-      }
-      return;
+    const crown = headPoint(head, 0, -0.68, 0.08);
+    const range = Math.hypot((palm.x - crown.x) / (head.scale * 0.83), (palm.y - crown.y) / (head.scale * 0.64));
+    const plausible = span / head.scale >= 0.17 && span / head.scale <= 1.36;
+    const overCrown = range <= 1 && palm.y <= crown.y + head.scale * 0.39;
+    if (open && plausible && overCrown) {
+      hand.grab = { at: now, origin: crown, closedAt: null };
+      return true;
     }
-    if (range > 1 || !plausible || hand.palmFire) { hand.grab = null; return; }
-    if (open) {
-      hand.grab = { at: now, origin: crown, closedAt: null, held: false };
-    } else if (hand.grab && now - hand.grab.at <= HAND_FIRE.grabWindowMs) {
-      if (!closed) hand.grab.closedAt = null;
-      else {
-        hand.grab.closedAt ??= now;
-        hand.grab.held = now - hand.grab.closedAt >= HAND_FIRE.graspMs;
+    const grab = hand.grab;
+    if (!grab || !plausible || range > 1.27 || now - grab.at > HAND_FIRE.grabWindowMs) {
+      hand.grab = null;
+      return false;
+    }
+    if (closed) {
+      grab.closedAt ??= now;
+      if (now - grab.closedAt >= HAND_FIRE.graspMs) {
+        // Commit when the fist closes. Withdrawing and opening only reveal the
+        // fire already in the palm, even if the hand is still by the crown.
+        hand.palmFire = { litAt: now, origin: grab.origin };
+        hand.grab = null;
+        for (const digit of hand.digits) digit.flame = null;
       }
     } else {
-      hand.grab = null;
+      grab.closedAt = null;
     }
+    return true;
   }
 
   reset(): void { this.hands.length = 0; this.stamp = -Infinity; }

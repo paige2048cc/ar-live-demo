@@ -1,6 +1,7 @@
 import type { Point } from '../../shared/stage.ts';
 import { DUST_COLORS, HAND_FIRE } from './config.ts';
 import type { FireGlyphs } from './glyphs.ts';
+import type { PlumeAtlas } from './plume.ts';
 import { handVisibility, type HandFlame, type TrackedHand } from './hand-interaction.ts';
 
 interface Spark {
@@ -11,6 +12,7 @@ interface Spark {
 interface Emitter {
   point: Point;
   carry: number;
+  lean: number;
 }
 
 export class HandFire {
@@ -20,7 +22,7 @@ export class HandFire {
   private readonly spare: Spark[] = Array.from({ length: HAND_FIRE.dustLimit }, () =>
     ({ x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 0, size: 0, color: 0, glyph: -1 }));
 
-  constructor(private readonly glyphs: FireGlyphs) {
+  constructor(private readonly glyphs: FireGlyphs, private readonly plume: PlumeAtlas) {
     this.glow.width = this.glow.height = 64;
     const ctx = this.glow.getContext('2d');
     if (!ctx) throw new Error('Particle Fire could not create its hand glow.');
@@ -41,13 +43,9 @@ export class HandFire {
       const { palm, tips, span, closed } = hand.sample;
       if (visible <= 0) continue;
       const size = Math.min(46, Math.max(10, span * 0.47));
-      if (hand.grab?.held && now - hand.seenAt <= HAND_FIRE.lostHoldMs) {
-        this.transfer(ctx, hand.grab.origin, palm, size, (now - hand.grab.closedAt!) / HAND_FIRE.transferMs, alpha);
-        this.core(ctx, palm, size * 0.7, alpha * 0.75);
-      }
-      if (hand.palmFire) this.source(ctx, hand.palmFire, palm, size * (closed ? 0.84 : 2.55), now, dt, alpha, visible, emitting, closed ? 0 : 6);
+      if (hand.palmFire) this.source(ctx, hand.palmFire, palm, size * (closed ? 0.84 : 2.55), now, dt, alpha, visible, emitting, closed ? 'closed' : 'palm');
       for (const [index, digit] of hand.digits.entries()) {
-        if (digit.flame) this.source(ctx, digit.flame, tips[index]!, size * 1.22, now, dt, alpha, visible, emitting, 2);
+        if (digit.flame) this.source(ctx, digit.flame, tips[index]!, size * 1.22, now, dt, alpha, visible, emitting, 'tip');
       }
     }
     for (let i = this.sparks.length - 1; i >= 0; i--) {
@@ -75,30 +73,35 @@ export class HandFire {
   }
 
   private source(ctx: CanvasRenderingContext2D, flame: HandFlame, point: Point, size: number, now: number,
-    dt: number, alpha: number, visibility: number, emitting: boolean, accents: number): void {
+    dt: number, alpha: number, visibility: number, emitting: boolean, kind: 'tip' | 'palm' | 'closed'): void {
     const progress = Math.min(1, (now - flame.litAt) / HAND_FIRE.transferMs);
     if (progress < 1) this.transfer(ctx, flame.origin, point, size, progress, alpha * visibility);
-    const flicker = 0.88 + 0.12 * Math.cos(now * 0.019 + point.x * 0.025);
-    this.core(ctx, point, size * flicker, alpha * visibility);
-    for (let i = 0; i < accents; i++) {
-      const rise = (now * 0.00165 + i * 0.618) % 1;
-      const lateral = Math.sin(i * 2.9 + rise * 4) * size * 0.16;
-      ctx.globalAlpha = alpha * visibility * Math.sin(rise * Math.PI) * 0.86;
-      this.glyphs.draw(ctx, i, point.x + lateral, point.y - size * (0.09 + rise * 0.40),
-        Math.max(5, Math.min(12, size * 0.135)));
-    }
     let emitter = this.paths.get(flame);
     if (!emitter) {
-      emitter = { point, carry: 0 };
+      emitter = { point, carry: 0, lean: 0 };
       this.paths.set(flame, emitter);
     }
-    const old = emitter.point;
+    const dx = point.x - emitter.point.x, dy = point.y - emitter.point.y;
     emitter.point = point;
+    const sway = dt > 0 ? Math.max(-0.52, Math.min(0.52, -dx / dt * 0.003)) : 0;
+    emitter.lean += (sway - emitter.lean) * (1 - Math.exp(-dt * 12));
+    const phase = Math.max(0, now - flame.litAt) * 0.00127
+      + Math.abs(flame.origin.x * 0.037 + flame.origin.y * 0.019) % 2 + 0.34;
+    const gain = alpha * visibility;
+    if (kind === 'closed') {
+      this.core(ctx, point, size, gain);
+    } else {
+      const width = size * 1.44;
+      const height = size * (kind === 'tip' ? 2.45 : 1.61);
+      const angle = emitter.lean + Math.sin(phase * 5) * 0.12;
+      this.plume.drawMiniature(ctx, phase + 0.57, point, width * 0.73, height * 1.05, angle - 0.20, gain * 0.56);
+      this.plume.drawMiniature(ctx, phase, point, width, height, angle, gain);
+      this.drawAccents(ctx, point, phase, size, height, angle, kind === 'tip' ? 5 : 7, gain);
+    }
     if (!emitting || visibility < 1 || dt <= 0 || alpha <= 0.02) return;
-    const dx = point.x - old.x, dy = point.y - old.y;
     // Avoid streaks across the frame after a long gap or a sudden tracking jump.
     const path = Math.hypot(dx, dy) < size * 2.8 ? 1 : 0;
-    emitter.carry += dt * (accents > 2 ? 72 : 24);
+    emitter.carry += dt * (kind === 'palm' ? 72 : 31);
     while (emitter.carry >= 1) {
       emitter.carry--;
       const spark = this.spare.pop();
@@ -107,7 +110,7 @@ export class HandFire {
       spark.x = point.x - dx * back + (Math.random() - 0.5) * size * 0.28;
       spark.y = point.y - dy * back + (Math.random() - 0.6) * size * 0.25;
       spark.vx = (Math.random() - 0.5) * 34 + Math.max(-40, Math.min(40, dx / dt * 0.15)) * path;
-      spark.vy = -9 - Math.random() * 27;
+      spark.vy = -14 - Math.random() * 31;
       spark.age = 0;
       spark.life = 0.28 + Math.random() * 0.36;
       spark.size = Math.min(3.3, Math.max(1.6, size * 0.08));
@@ -115,6 +118,21 @@ export class HandFire {
       spark.glyph = Math.random() < 0.33 ? Math.floor(Math.random() * 8) : -1;
       this.sparks.push(spark);
     }
+  }
+
+  private drawAccents(ctx: CanvasRenderingContext2D, point: Point, phase: number,
+    size: number, height: number, angle: number, accents: number, opacity: number): void {
+    ctx.save();
+    ctx.translate(point.x, point.y);
+    ctx.rotate(angle);
+    for (let i = 0; i < accents; i++) {
+      const rise = (phase * (1 + i * 0.046) + i * 0.618) % 1;
+      const lateral = Math.sin(i * 2.9 + rise * 4) * size * 0.21 * (1 + rise * 0.40);
+      ctx.globalAlpha = opacity * Math.sin(rise * Math.PI) ** 1.35 * (0.93 - rise * 0.47);
+      this.glyphs.draw(ctx, i, lateral, -height * (0.07 + rise * 0.78),
+        Math.max(5, Math.min(12, size * 0.23)) * (1 - rise * 0.30));
+    }
+    ctx.restore();
   }
 
   private core(ctx: CanvasRenderingContext2D, point: Point, size: number, opacity: number): void {

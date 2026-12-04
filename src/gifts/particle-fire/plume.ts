@@ -172,16 +172,7 @@ export class PlumeAtlas {
     const frame = time * 12 % FRAMES;
     const first = Math.floor(frame);
     const fraction = frame - first;
-    // Blend premultiplied pixels before compositing onto the camera so frame
-    // interpolation doesn't briefly dim the middle of the fire.
-    const blend = this.blendContext;
-    blend.clearRect(0, 0, WIDTH, HEIGHT);
-    blend.globalAlpha = 1 - fraction;
-    this.drawFrame(first);
-    if (fraction > 0) {
-      blend.globalAlpha = fraction;
-      this.drawFrame((first + 1) % FRAMES);
-    }
+    this.sampleFrame(first, fraction);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
@@ -275,6 +266,32 @@ export class PlumeAtlas {
       projectParticle(x, y, width, bands, point);
       ctx.globalAlpha = opacity * glow;
       glyphs.draw(ctx, index, point.x, point.y, size);
+    }
+  }
+
+  drawMiniature(ctx: CanvasRenderingContext2D, time: number, anchor: PlumePoint,
+    width: number, height: number, angle: number, opacity: number): void {
+    const frame = time * 12 % FRAMES;
+    const first = Math.floor(frame);
+    this.sampleFrame(first, frame - first);
+    ctx.save();
+    ctx.translate(anchor.x, anchor.y);
+    ctx.rotate(angle);
+    ctx.globalAlpha = opacity;
+    ctx.drawImage(this.blend, -width / 2, -height * 0.82, width, height);
+    ctx.restore();
+  }
+
+  private sampleFrame(first: number, fraction: number): void {
+    // Blend premultiplied pixels before compositing onto the camera so frame
+    // interpolation doesn't briefly dim the middle of the fire.
+    const blend = this.blendContext;
+    blend.clearRect(0, 0, WIDTH, HEIGHT);
+    blend.globalAlpha = 1 - fraction;
+    this.drawFrame(first);
+    if (fraction > 0) {
+      blend.globalAlpha = fraction;
+      this.drawFrame((first + 1) % FRAMES);
     }
   }
 

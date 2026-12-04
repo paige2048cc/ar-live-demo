@@ -5,6 +5,7 @@ import { FireGlyphs } from './glyphs.ts';
 import { HandFire } from './hand-fire.ts';
 import { HandInteraction } from './hand-interaction.ts';
 import { HeadFireLayers } from './layers.ts';
+import { PlumeAtlas } from './plume.ts';
 import { HeadTracker, headOcclusion, headPoint, type HeadPose, type Vec3 } from './pose.ts';
 
 interface Dust extends Vec3 {
@@ -25,9 +26,10 @@ function colorAt(y: number, z: number, wave: number): number {
 export class ParticleFire {
   private readonly tracker = new HeadTracker();
   private readonly glyphs = new FireGlyphs();
-  private readonly fire = new HeadFireLayers(this.glyphs);
+  private readonly plume = new PlumeAtlas();
+  private readonly fire = new HeadFireLayers(this.glyphs, this.plume);
   private readonly handInteraction = new HandInteraction();
-  private readonly handFire = new HandFire(this.glyphs);
+  private readonly handFire = new HandFire(this.glyphs, this.plume);
   private readonly active: Dust[] = [];
   private readonly available: Dust[] = Array.from({ length: FIRE.dustLimit }, () =>
     ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, age: 0, lifetime: 0, size: 0, color: 0, phase: 0 }));
@@ -70,7 +72,6 @@ export class ParticleFire {
     const hands = this.handInteraction.hands;
     const transferOrigins: Point[] = [];
     for (const hand of hands) {
-      if (hand.grab?.held) transferOrigins.push(hand.grab.origin);
       for (const flame of [hand.palmFire, ...hand.digits.map(digit => digit.flame)]) {
         if (flame && frame.elapsedMs - flame.litAt < HAND_FIRE.transferMs) transferOrigins.push(flame.origin);
       }
@@ -98,7 +99,7 @@ export class ParticleFire {
       tracking: pose?.opacity === 1 ? 'Tracking' : pose ? 'Fading' : 'Waiting for face',
       fingertips: hands.reduce((total, hand) => total + hand.digits.filter(digit => digit.flame).length, 0),
       palms: hands.filter(hand => hand.palmFire).length,
-      grasping: hands.filter(hand => hand.grab?.held).length,
+      grasping: hands.filter(hand => hand.grab?.closedAt != null).length,
       sparks,
     };
   }
@@ -166,5 +167,6 @@ export class ParticleFire {
     this.handInteraction.reset();
     this.handFire.dispose();
     this.glyphs.dispose();
+    this.plume.dispose();
   }
 }
