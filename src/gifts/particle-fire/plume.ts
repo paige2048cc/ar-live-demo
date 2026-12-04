@@ -65,14 +65,17 @@ const GRAINS = Array.from({ length: 720 }, (_, i) => {
   return { phase, x, speed: 0.19 + (i * 0.56984029 % 1) * 0.22, seed: i };
 });
 
-const CHARACTER_LANES = 10;
-const CHARACTER_ROWS = 8;
+const CHARACTER_LANES = 9;
+const CHARACTER_ROWS = 7;
+const HIGHLIGHT_CENTER = { u: 0.045, v: 0.25 };
+const HIGHLIGHT_RADIUS = { u: 0.37, v: 0.34 };
+const CHARACTER_TRAVEL = 0.43;
 const CHARACTERS = Array.from({ length: CHARACTER_LANES * CHARACTER_ROWS }, (_, index) => {
   const lane = index % CHARACTER_LANES;
   const row = Math.floor(index / CHARACTER_LANES);
-  const phase = (row + 0.11 + (lane * 0.61803398875 % 1) * 0.78) / CHARACTER_ROWS;
-  const x = (lane - (CHARACTER_LANES - 1) / 2) * 0.145 + (index * 0.754877666 % 1 - 0.5) * 0.065;
-  return { phase, x, speed: 0.20 + (lane * 0.56984029 % 1) * 0.074 };
+  const phase = (row + 0.18 + (lane * 0.61803398875 % 1) * 0.64) / CHARACTER_ROWS;
+  const lateral = (lane - (CHARACTER_LANES - 1) / 2) * 0.09 + (index * 0.754877666 % 1 - 0.5) * 0.027;
+  return { phase, lateral, speed: 0.44 + (lane * 0.56984029 % 1) * 0.052 };
 });
 
 /** A single connected density field with a broad root and a thinner rising wake.
@@ -233,21 +236,25 @@ export class PlumeAtlas {
   private drawCharacters(ctx: CanvasRenderingContext2D, glyphs: FireGlyphs, time: number,
     width: number, opacity: number, bands: readonly PlumePoint[]): void {
     const phase = time * TAU / 2;
-    const size = Math.max(5, Math.min(18, width * 0.04));
+    const size = Math.max(5, Math.min(18, width * 0.044));
     const point = { x: 0, y: 0 };
     ctx.globalCompositeOperation = 'source-over';
     for (const [index, character] of CHARACTERS.entries()) {
       const rise = (character.phase + time * character.speed) % 1;
-      const y = 1 - rise * 2;
-      // Keep the character in its lane as the plume bends and changes width.
-      const u = character.x + Math.sin(rise * 7 + index) * 0.024;
+      // A compact stream rises through the main hot region in the plume's material coordinates.
+      const y = HIGHLIGHT_CENTER.v + CHARACTER_TRAVEL * (1 - rise * 2);
+      const u = HIGHLIGHT_CENTER.u + character.lateral + Math.sin(rise * 5 + index) * 0.015;
       const x = u * plumePulse(y, phase) + plumeLean(y, phase) - 0.12 * y;
-      const field = fieldAt(u, plumeV(x, y, phase), x, y, phase);
-      const life = smoothstep(0.04, 0.19, rise) * (1 - smoothstep(0.76, 0.97, rise));
-      const glow = smoothstep(0.13, 0.75, field) * life;
+      const v = plumeV(x, y, phase);
+      const field = fieldAt(u, v, x, y, phase);
+      const distance = ((u - HIGHLIGHT_CENTER.u) / HIGHLIGHT_RADIUS.u) ** 2
+        + ((v - HIGHLIGHT_CENTER.v) / HIGHLIGHT_RADIUS.v) ** 2;
+      const falloff = 1 - smoothstep(0.12, 1.12, distance);
+      const life = smoothstep(0, 0.13, rise) * (1 - smoothstep(0.87, 1, rise));
+      const glow = smoothstep(0.42, 1.01, field) * falloff * life;
       if (glow < 0.025) continue;
       projectParticle(x, y, width, bands, point);
-      ctx.globalAlpha = opacity * glow * 0.91;
+      ctx.globalAlpha = opacity * glow;
       glyphs.draw(ctx, index, point.x, point.y, size);
     }
   }
