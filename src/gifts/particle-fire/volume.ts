@@ -1,9 +1,10 @@
+import { FireCore } from './core.ts';
 import { COLORS, type FireAtlas } from './atlas.ts';
 import { projectHeadParticle, type HeadPose, type Vec3 } from './pose.ts';
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 const BODY_PARTICLES = 1520;
-const GLOW_PARTICLES = 88;
+const GLOW_PARTICLES = 34;
 const LAYERS = 7;
 const TAU = Math.PI * 2;
 
@@ -53,10 +54,11 @@ function colorFor(x: number, y: number, z: number, phase: number): number {
 export class HeadVolume {
   private readonly grains = buildCloud();
   private readonly layers: Grain[][] = Array.from({ length: LAYERS }, () => []);
-  private readonly glyphPoint: Vec3 = { x: 0, y: 0, z: 0 };
+  private readonly core = new FireCore();
 
   draw(ctx: CanvasRenderingContext2D, atlas: FireAtlas, pose: HeadPose, time: number,
     gain: number, density: number, visible: (point: Vec3) => number): void {
+    this.core.draw(ctx, atlas, pose, time, gain, visible);
     for (const layer of this.layers) layer.length = 0;
     const phase = time * 2.0;
     for (const grain of this.grains) {
@@ -89,7 +91,7 @@ export class HeadVolume {
       for (const grain of layer) {
         const { x, y } = grain.point;
         if (grain.glow) {
-          ctx.globalAlpha = grain.opacity * 0.64;
+          ctx.globalAlpha = grain.opacity * 0.37;
           atlas.drawGlow(ctx, grain.color, x, y, pose.scale * (0.22 + grain.size * 0.39) * grain.depthScale);
         } else {
           const size = Math.min(2.4, Math.max(0.65, pose.scale * (0.0045 + grain.size * 0.0095) * grain.depthScale));
@@ -99,29 +101,7 @@ export class HeadVolume {
         }
       }
     }
-    this.drawGlyphs(ctx, atlas, pose, phase, gain, visible);
   }
 
-  private drawGlyphs(ctx: CanvasRenderingContext2D, atlas: FireAtlas, pose: HeadPose,
-    phase: number, gain: number, visible: (point: Vec3) => number): void {
-    ctx.globalCompositeOperation = 'source-over';
-    const size = Math.max(5, Math.min(17, pose.scale * 0.085));
-    for (let row = -5; row <= 5; row++) {
-      const bend = Math.sin(phase + row * 0.45) * 0.075;
-      for (let column = -5; column <= 5; column++) {
-        const edge = Math.hypot(column / 5.5, row / 6.0);
-        if (edge >= 1) continue;
-        const x = column * 0.132 + bend;
-        const y = row * 0.122 + 0.095;
-        const z = 0.12 + Math.sqrt(Math.max(0, 1 - x * x - y * y)) * 1.01;
-        const scale = projectHeadParticle(pose, x, y, z, this.glyphPoint);
-        const seed = (row + 5) * 13 + (column + 5) * 3;
-        const brightness = gain * visible(this.glyphPoint) * (1 - edge ** 2) ** 1.6
-          * (0.82 + Math.sin(phase + seed) * 0.14);
-        if (brightness < 0.04) continue;
-        ctx.globalAlpha = brightness;
-        atlas.drawGlyph(ctx, seed, this.glyphPoint.x, this.glyphPoint.y, size * scale);
-      }
-    }
-  }
+  dispose(): void { this.core.dispose(); }
 }

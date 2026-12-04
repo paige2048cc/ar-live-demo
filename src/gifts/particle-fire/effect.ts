@@ -135,6 +135,7 @@ export class ParticleFire {
 
   dispose(): void {
     this.active.length = this.available.length = 0;
+    this.volume.dispose();
     this.atlas.dispose();
   }
 }

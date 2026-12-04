@@ -69,7 +69,16 @@ if (new URLSearchParams(window.location.search).get('fire-test') === '1') {
     }
   }).catch(error => console.warn('Could not load the blow test.', error));
 }
-const unsubscribeGiftStatus = gifts.onChange(status => { ui.setGiftStatus(status); stageDirty = true; });
+let particleFireActive = false;
+const unsubscribeGiftStatus = gifts.onChange(status => {
+  particleFireActive = status.activeId === 'particle-fire';
+  ui.setGiftStatus(status);
+  stageDirty = true;
+});
+function showSceneLandmarks(): boolean {
+  return ui.landmarks.checked && !particleFireActive;
+}
+
 function drawGift(timestampMs: number, perception: PerceptionResult): void {
   if (!renderer || !gifts.needsFrame) return;
   gifts.frame(timestampMs, {perception, stage: perception.stage, canvas: renderer.canvas,
@@ -140,7 +149,7 @@ function tick(timestampMs: number): void {
         const stage = calculateStage({ width: video.videoWidth, height: video.videoHeight }, ui.getViewportSize());
         const perception = vision ? vision.detect(video, timestampMs, stage) : waitingPerception(video, timestampMs, measurement ?? undefined, faceError, stage);
         latestPerception = perception; stageDirty = false;
-        const crop = renderer.draw(video, ui.getViewportSize(), perception, ui.landmarks.checked);
+        const crop = renderer.draw(video, ui.getViewportSize(), perception, showSceneLandmarks());
         drawGift(timestampMs, perception);
         blowTest?.draw(renderer.drawingContext, perception);
         presenter.present(renderer.canvas); painted = true;
@@ -192,7 +201,7 @@ function tick(timestampMs: number): void {
     if (!painted && (stageDirty || gifts.needsFrame || blowTest?.needsFrame) && latestPerception && renderer && presenter) {
       const stage = calculateStage(latestPerception.sourceSize, ui.getViewportSize());
       latestPerception = { ...latestPerception, stage };
-      const crop = renderer.draw(video, stage, latestPerception, ui.landmarks.checked);
+      const crop = renderer.draw(video, stage, latestPerception, showSceneLandmarks());
       drawGift(timestampMs, latestPerception);
       blowTest?.draw(renderer.drawingContext, latestPerception);
       presenter.present(renderer.canvas);
