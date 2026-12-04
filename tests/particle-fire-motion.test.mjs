@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PlumeMotion } from '../src/gifts/particle-fire/motion.ts';
+import { PlumeAtlas } from '../src/gifts/particle-fire/plume.ts';
 
 test('flame roots attach immediately while upper bands retain the old position', () => {
   const motion = new PlumeMotion();
@@ -21,4 +22,30 @@ test('a missing track or viewport jump does not drag the flame across the frame'
   assert.deepEqual(motion.offset(1), { x: 0, y: 0 });
   motion.update({ x: 270, y: 280 }, 520, 140);
   assert.deepEqual(motion.offset(1), { x: 0, y: 0 });
+});
+
+test('visible fire characters keep rising as the bright core changes', (t) => {
+  const ctx = {
+    createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+    putImageData() {}, clearRect() {}, drawImage() {}, save() {}, restore() {},
+    translate() {}, rotate() {}, transform() {}, fillRect() {},
+  };
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  t.after(() => { delete globalThis.document; });
+  const atlas = new PlumeAtlas();
+  const motion = new PlumeMotion();
+  let positions = new Map();
+  const glyphs = { draw: (_, id, _x, y) => { if (ctx.globalAlpha >= 0.12) positions.set(id, y); } };
+  let comparisons = 0;
+  for (let frame = 0; frame <= 120; frame++) {
+    const previous = positions;
+    positions = new Map();
+    atlas.draw(ctx, frame / 60, 0, 0, 300, 300, 0, 1, motion, 0, glyphs);
+    for (const [id, y] of positions) {
+      if (!previous.has(id)) continue;
+      assert.ok(y < previous.get(id), `Character ${id} moved downward on frame ${frame}`);
+      comparisons++;
+    }
+  }
+  assert.ok(comparisons > 100);
 });

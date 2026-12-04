@@ -69,6 +69,7 @@ const CHARACTER_LANES = 13;
 const CHARACTER_ROWS = 11;
 const HIGHLIGHT_RADIUS = { u: 0.49, v: 0.45 };
 const CHARACTER_TRAVEL = 0.56;
+const CHARACTER_PATH_CENTER = { u: 0.045, v: 0.25 };
 const CHARACTERS = Array.from({ length: CHARACTER_LANES * CHARACTER_ROWS }, (_, index) => {
   const lane = index % CHARACTER_LANES;
   const row = Math.floor(index / CHARACTER_LANES);
@@ -258,9 +259,10 @@ export class PlumeAtlas {
     ctx.globalCompositeOperation = 'source-over';
     for (const [index, character] of CHARACTERS.entries()) {
       const rise = (character.phase + time * character.speed) % 1;
-      // A compact stream rises through the main hot region in the plume's material coordinates.
-      const y = centerV + CHARACTER_TRAVEL * (1 - rise * 2);
-      const u = centerU + character.lateral + Math.sin(rise * 5 + index) * 0.015;
+      // The hot core lights the stream as it passes through. It cannot move
+      // existing characters against the plume's upward flow.
+      const y = CHARACTER_PATH_CENTER.v + CHARACTER_TRAVEL * (1 - rise * 2);
+      const u = CHARACTER_PATH_CENTER.u + character.lateral + Math.sin(rise * 5 + index) * 0.015;
       const x = u * plumePulse(y, phase) + plumeLean(y, phase) - 0.12 * y;
       const v = plumeV(x, y, phase);
       const field = fieldAt(u, v, x, y, phase);
