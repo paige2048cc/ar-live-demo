@@ -178,9 +178,9 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   setState('idle'); setEntered(false);
   return { start, stop, views, hudContainers, landmarks, debug, getViewportSize,
     setGiftStatus(status: GiftStatus): void {
-      setAllText('[data-gift-prompt]', status.prompt);
+      setAllText('[data-gift-prompt]', status.error ?? status.prompt);
       setAllText('[data-gift-queue]', status.waiting ? `${status.waiting} waiting` : '');
-      setAllHidden('[data-gift-mode]', !status.activeId && status.waiting === 0);
+      setAllHidden('[data-gift-mode]', !status.activeId && status.waiting === 0 && !status.error);
     },
     getObstacles(stage: Size): readonly ViewObstacles[] {
       return ([['host', hostViewport, true], ['audience', audienceViewport, false]] as const)

@@ -35,12 +35,12 @@ export function calculateCrop(sourceWidth: number, sourceHeight: number,
 }
 
 /** Never mirrors. null means outside the crop; the original landmark stays intact. */
-export function normalizedToCropPixel(point: Point, crop: CropRegion, output: Size): Point | null {
+export function normalizedToCropPixel(point: Point, crop: CropRegion, output: Size, { clip = true } = {}): Point | null {
   requirePositive(output.width, output.height);
   if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
   const x = point.x * crop.sourceWidth - crop.x;
   const y = point.y * crop.sourceHeight - crop.y;
-  if (x < 0 || y < 0 || x > crop.width || y > crop.height) return null;
+  if (clip && (x < 0 || y < 0 || x > crop.width || y > crop.height)) return null;
   return { x: x / crop.width * output.width, y: y / crop.height * output.height };
 }
 
@@ -53,8 +53,8 @@ export function calculateStage(source: Size, container: Size): Stage {
   return { width: container.width, height: container.height,
     crop: calculateCrop(source.width, source.height, container.width / container.height) };
 }
-export function normalizedToStagePixel(point: Point, stage: Stage): Point | null {
-  return normalizedToCropPixel(point, stage.crop, stage);
+export function normalizedToStagePixel(point: Point, stage: Stage, options?: { clip?: boolean }): Point | null {
+  return normalizedToCropPixel(point, stage.crop, stage, options);
 }
 
 export interface StageBounds { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }

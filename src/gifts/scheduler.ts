@@ -17,7 +17,7 @@ export interface GiftStatus {
 interface Run {
   gift: GiftDefinition; context: GiftContext; abort: AbortController; resources: ResourceScope;
   phase: 'entering' | 'active' | 'exiting'; remaining: number; elapsed: number;
-  enter: Promise<void>; exit?: Promise<void>; diagnostics: Readonly<Record<string, ParameterValue | null>>;
+  loaded: boolean; enter: Promise<void>; exit?: Promise<void>; diagnostics: Readonly<Record<string, ParameterValue | null>>;
 }
 export type FrameInput = Pick<GiftFrame, 'perception' | 'stage' | 'canvas' | 'context' | 'obstacles'>;
 /** One lifecycle at a time, including async entry and cleanup. Uses the app's sole rAF. */
@@ -37,10 +37,13 @@ export class GiftScheduler {
     this.registry = registry; this.parameters = parameters; this.getStage = getStage;
     this.unsubscribe = events.on('gift:received', event => this.receive(event.id));
   }
-  get needsFrame(): boolean { return this.current?.phase === 'active'; }
+  get needsFrame(): boolean {
+    const run = this.current;
+    return run?.phase === 'active' || (run?.phase === 'entering' && run.loaded);
+  }
   snapshot(): GiftStatus {
     const run = this.current;
-    return {activeId: run?.gift.id ?? null, phase: run?.phase ?? 'idle', prompt: run?.gift.prompt ?? '',
+    return {activeId: run?.gift.id ?? null, phase: run?.phase ?? 'idle', prompt: (run?.phase === 'entering' ? run.gift.preparingPrompt ?? run.gift.prompt : run?.gift.prompt) ?? '',
       remainingMs: run?.remaining ?? 0, waiting: this.queue.length, diagnostics: {...run?.diagnostics}, error: this.error};
   }
   onChange(listener: (status: GiftStatus) => void): () => void {
@@ -81,15 +84,20 @@ export class GiftScheduler {
       setDiagnostics(values) { if (owner.current === run && !abort.signal.aborted) run.diagnostics = {...values}; },
     };
     run = {gift: next.gift, context, abort, resources, phase: 'entering', remaining: next.duration, elapsed: 0,
-      enter: Promise.resolve(), diagnostics: {}};
+      loaded: false, enter: Promise.resolve(), diagnostics: {}};
     this.current = run; this.lastTime = null; this.notify();
     // Schedule hooks after run identity and its entry promise have been installed.
     run.enter = Promise.resolve().then(() => { abort.signal.throwIfAborted(); return run.gift.onEnter(context); });
     void run.enter.then(() => {
       if (abort.signal.aborted) return;
-      run.phase = 'active'; this.lastTime = null; this.notify();
-      if (run.remaining === 0) void this.finish(run);
+      run.loaded = true;
+      if (run.remaining > 0 && run.gift.canStart) { this.notify(); return; }
+      this.activate(run);
     }, error => { if (!abort.signal.aborted) this.report(error); void this.finish(run); });
+  }
+  private activate(run: Run): void {
+    run.phase = 'active'; this.lastTime = null; this.notify();
+    if (run.remaining === 0) void this.finish(run);
   }
   private finish(run: Run): Promise<void> {
     if (run.exit) return run.exit;
@@ -104,7 +112,16 @@ export class GiftScheduler {
   }
   frame(timestampMs: number, input: FrameInput): void {
     const run = this.current;
-    if (!run || run.phase !== 'active' || this.paused || !this.ready) return;
+    if (!run || run.phase === 'exiting' || this.paused || !this.ready) return;
+    if (run.phase === 'entering') {
+      if (!run.loaded) return;
+      try {
+        if (!run.gift.canStart?.(input.perception)) return;
+      } catch (error) {
+        this.report(error); void this.finish(run); return;
+      }
+      this.activate(run);
+    }
     const delta = this.lastTime === null ? 0 : Math.max(0, timestampMs - this.lastTime);
     this.lastTime = timestampMs;
     run.elapsed += delta; run.remaining = Math.max(0, run.remaining - delta);
@@ -116,7 +133,7 @@ export class GiftScheduler {
     finally { input.context.restore(); }
   }
   stop(): Promise<void> {
-    this.ready = false; this.queue.length = 0; this.lastTime = null;
+    this.ready = false; this.queue.length = 0; this.lastTime = null; this.error = null;
     const ending = this.current ? this.finish(this.current) : Promise.resolve();
     this.notify(); return ending;
   }

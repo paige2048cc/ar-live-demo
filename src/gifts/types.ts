@@ -18,21 +18,23 @@ export interface GiftFrame {
   readonly timestampMs: number; readonly deltaMs: number; readonly elapsedMs: number; readonly remainingMs: number;
   readonly perception: PerceptionResult; readonly stage: Stage; readonly bounds: StageBounds;
   readonly obstacles: readonly ViewObstacles[];
-  /** Draw once into this original-direction stage; never draw text or flip X. */
+  /** Draw once into this original-direction stage; Keep interface text in the DOM and never flip X. */
   readonly canvas: HTMLCanvasElement; readonly context: CanvasRenderingContext2D;
 }
 export interface GiftMetadata {
   readonly id: string; readonly name: string; readonly price: number; readonly icon: string;
-  readonly prompt: string; readonly durationMs: number; readonly order?: number;
+  readonly prompt: string; readonly preparingPrompt?: string; readonly durationMs: number; readonly order?: number;
   readonly isAr: boolean; readonly interaction?: boolean; readonly parameters?: readonly GiftParameter[];
 }
 export interface GiftDefinition extends GiftMetadata {
+  canStart?(perception: PerceptionResult): boolean;
   onEnter(context: GiftContext): void | Promise<void>;
   onFrame(frame: GiftFrame, context: GiftContext): void;
   onExit(context: GiftContext): void | Promise<void>;
 }
 /** Typed per-run state; callbacks cannot accidentally share a previous run's resources. */
 export interface GiftImplementation<T> extends GiftMetadata {
+  canStart?(perception: PerceptionResult): boolean;
   onEnter(context: GiftContext): T | Promise<T>;
   onFrame(frame: GiftFrame, state: T, context: GiftContext): void;
   onExit(state: T | undefined, context: GiftContext): void | Promise<void>;

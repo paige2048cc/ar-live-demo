@@ -116,3 +116,28 @@ test('stopping before the entry microtask does not start a resource download',as
   assert.ok(!f.calls.includes('a:enter'));assert.equal(f.calls.filter(x=>x==='a:exit:undefined').length,1);
   assert.equal(f.scheduler.snapshot().phase,'idle');
 });
+
+test('gift shows preparation and retains the full duration until its perception gate opens', async () => {
+  const f = fixture({a: {
+    canStart: perception => perception.hasFace,
+    preparingPrompt: 'Find your face',
+  }});
+  f.scheduler.setReady(true);
+  f.scheduler.receive('a');
+  await settle();
+  assert.equal(f.scheduler.snapshot().prompt, 'Find your face');
+  assert.equal(f.scheduler.needsFrame, true);
+  f.frame(180);
+  f.frame(320);
+  f.scheduler.receive('a');
+  assert.equal(f.scheduler.snapshot().remainingMs, 200);
+  assert.equal(f.calls.filter(Array.isArray).length, 0);
+  const canvasContext = {save(){},restore(){}};
+  f.scheduler.frame(420, {stage, perception:{hasFace:true}, canvas:{}, context:canvasContext, obstacles:[]});
+  assert.equal(f.scheduler.snapshot().remainingMs, 200);
+  assert.equal(f.scheduler.snapshot().prompt, 'Use a');
+  assert.equal(f.calls.filter(Array.isArray).length, 1);
+  f.scheduler.frame(440, {stage, perception:{hasFace:true}, canvas:{}, context:canvasContext, obstacles:[]});
+  assert.equal(f.scheduler.snapshot().remainingMs, 180);
+  await f.scheduler.dispose();
+});
