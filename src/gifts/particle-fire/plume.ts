@@ -65,16 +65,15 @@ const GRAINS = Array.from({ length: 720 }, (_, i) => {
   return { phase, x, speed: 0.19 + (i * 0.56984029 % 1) * 0.22, seed: i };
 });
 
-const CHARACTER_LANES = 9;
-const CHARACTER_ROWS = 7;
-const HIGHLIGHT_CENTER = { u: 0.045, v: 0.25 };
-const HIGHLIGHT_RADIUS = { u: 0.37, v: 0.34 };
-const CHARACTER_TRAVEL = 0.43;
+const CHARACTER_LANES = 13;
+const CHARACTER_ROWS = 11;
+const HIGHLIGHT_RADIUS = { u: 0.49, v: 0.45 };
+const CHARACTER_TRAVEL = 0.56;
 const CHARACTERS = Array.from({ length: CHARACTER_LANES * CHARACTER_ROWS }, (_, index) => {
   const lane = index % CHARACTER_LANES;
   const row = Math.floor(index / CHARACTER_LANES);
   const phase = (row + 0.18 + (lane * 0.61803398875 % 1) * 0.64) / CHARACTER_ROWS;
-  const lateral = (lane - (CHARACTER_LANES - 1) / 2) * 0.09 + (index * 0.754877666 % 1 - 0.5) * 0.027;
+  const lateral = (lane - (CHARACTER_LANES - 1) / 2) * 0.075 + (index * 0.754877666 % 1 - 0.5) * 0.027;
   return { phase, lateral, speed: 0.44 + (lane * 0.56984029 % 1) * 0.052 };
 });
 
@@ -82,6 +81,7 @@ const CHARACTERS = Array.from({ length: CHARACTER_LANES * CHARACTER_ROWS }, (_, 
  * Every part shares the same low-frequency deformation and upward-moving heat.
  */
 export class PlumeAtlas {
+  private readonly highlightCenters: { u: number; v: number }[] = [];
   private readonly canvas = document.createElement('canvas');
   private readonly blend = document.createElement('canvas');
   private readonly blendContext: CanvasRenderingContext2D;
@@ -114,6 +114,7 @@ export class PlumeAtlas {
     }
     for (let frame = 0; frame < FRAMES; frame++) {
       const phase = frame / FRAMES * TAU;
+      let hotWeight = 0, hotU = 0, hotV = 0;
       for (let row = 0; row < HEIGHT; row++) {
         const scroll = row + frame * GRAIN_WRAP / FRAMES;
         const noiseRow = Math.floor(scroll);
@@ -128,6 +129,14 @@ export class PlumeAtlas {
           const v = plumeV(x, y, phase);
           const field = fieldAt(u, v, x, y, phase);
           const core = smoothstep(0.30, 1.09, field);
+          // Weight the hottest pixels heavily so the center follows the bright core
+          // without jumping between neighboring texels.
+          if (field > 0.7) {
+            const heat = field ** 16;
+            hotWeight += heat;
+            hotU += u * heat;
+            hotV += v * heat;
+          }
           // Color comes from position in the flow. The hot channels do not all
           // turn yellow as density rises.
           const warmSide = smoothstep(-0.38, 0.18, -u + 0.24 * Math.sin(phase + v * 7) + v * 0.19);
@@ -150,6 +159,7 @@ export class PlumeAtlas {
 
         }
       }
+      this.highlightCenters.push({ u: hotU / hotWeight, v: hotV / hotWeight });
       context.putImageData(image, frame % COLUMNS * WIDTH, Math.floor(frame / COLUMNS) * HEIGHT);
     }
   }
@@ -204,7 +214,14 @@ export class PlumeAtlas {
     }
     ctx.drawImage(this.warped, -width, -height, width * 2, height * 2);
     this.drawGrains(ctx, time, width, opacity, density, bands);
-    if (glyphs) this.drawCharacters(ctx, glyphs, time, width, opacity, bands);
+    if (glyphs) {
+      // Match the highlight center to the same two atlas frames as the fire.
+      const current = this.highlightCenters[first]!;
+      const next = this.highlightCenters[(first + 1) % FRAMES]!;
+      const centerU = current.u + (next.u - current.u) * fraction;
+      const centerV = current.v + (next.v - current.v) * fraction;
+      this.drawCharacters(ctx, glyphs, time, width, opacity, bands, centerU, centerV);
+    }
     ctx.restore();
   }
 
@@ -234,7 +251,7 @@ export class PlumeAtlas {
   }
 
   private drawCharacters(ctx: CanvasRenderingContext2D, glyphs: FireGlyphs, time: number,
-    width: number, opacity: number, bands: readonly PlumePoint[]): void {
+    width: number, opacity: number, bands: readonly PlumePoint[], centerU: number, centerV: number): void {
     const phase = time * TAU / 2;
     const size = Math.max(5, Math.min(18, width * 0.044));
     const point = { x: 0, y: 0 };
@@ -242,14 +259,14 @@ export class PlumeAtlas {
     for (const [index, character] of CHARACTERS.entries()) {
       const rise = (character.phase + time * character.speed) % 1;
       // A compact stream rises through the main hot region in the plume's material coordinates.
-      const y = HIGHLIGHT_CENTER.v + CHARACTER_TRAVEL * (1 - rise * 2);
-      const u = HIGHLIGHT_CENTER.u + character.lateral + Math.sin(rise * 5 + index) * 0.015;
+      const y = centerV + CHARACTER_TRAVEL * (1 - rise * 2);
+      const u = centerU + character.lateral + Math.sin(rise * 5 + index) * 0.015;
       const x = u * plumePulse(y, phase) + plumeLean(y, phase) - 0.12 * y;
       const v = plumeV(x, y, phase);
       const field = fieldAt(u, v, x, y, phase);
-      const distance = ((u - HIGHLIGHT_CENTER.u) / HIGHLIGHT_RADIUS.u) ** 2
-        + ((v - HIGHLIGHT_CENTER.v) / HIGHLIGHT_RADIUS.v) ** 2;
-      const falloff = 1 - smoothstep(0.12, 1.12, distance);
+      const distance = ((u - centerU) / HIGHLIGHT_RADIUS.u) ** 2
+        + ((v - centerV) / HIGHLIGHT_RADIUS.v) ** 2;
+      const falloff = 1 - smoothstep(0, 1.15, distance);
       const life = smoothstep(0, 0.13, rise) * (1 - smoothstep(0.87, 1, rise));
       const glow = smoothstep(0.42, 1.01, field) * falloff * life;
       if (glow < 0.025) continue;
