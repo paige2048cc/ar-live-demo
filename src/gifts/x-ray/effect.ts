@@ -1,3 +1,5 @@
+import {loadEmojiAtlas, type EmojiAtlas} from './emoji-assets.ts';
+import {FaceReveal} from './reveal.ts';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, OrthographicCamera,
   Scene, ShaderMaterial, Vector3, WebGLRenderer } from 'three';
 import type { GiftContext, GiftFrame } from '../types.ts';
@@ -73,14 +75,16 @@ export class XrayEffect {
   private readonly smoother=new HandSmoother();
   private readonly renderer: WebGLRenderer;
   private readonly data: HandData;
+  private readonly reveal: FaceReveal;
   private disposed=false;
-  constructor(data: HandData, context: GiftContext) {
+  constructor(data: HandData, atlas: EmojiAtlas, context: GiftContext) {
     this.data=data;
     // Register before any GPU allocations so partially failed setup is also owned.
     context.resources.add(()=>this.dispose());
     this.renderer=new WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'});
     this.renderer.setPixelRatio(1); this.renderer.setClearColor(0x000000,0);
     this.renderer.debug.onShaderError=()=>{throw new Error('X-Ray shader could not compile. Try another browser.');};
+    this.reveal=new FaceReveal(atlas);
     this.camera.position.z=10000;
     for(const bone of data.bones) this.geometries.push({right:createBoneGeometry(bone,false),left:createBoneGeometry(bone,true)});
     for(let slot=0;slot<2;slot++) {
@@ -98,7 +102,7 @@ export class XrayEffect {
   update(frame: GiftFrame, context: GiftContext): void {
     if (this.disposed) return;
     if (this.renderer.getContext().isContextLost()) throw new Error('X-Ray graphics were interrupted. Send the gift again to retry.');
-    const started=performance.now(), fade=fadeOpacity(frame.remainingMs);
+    const fade=fadeOpacity(frame.remainingMs);
     const {width,height}=frame.stage;
     if(this.renderer.domElement.width!==frame.canvas.width || this.renderer.domElement.height!==frame.canvas.height) {
       this.renderer.setSize(frame.canvas.width,frame.canvas.height,false);
@@ -107,6 +111,7 @@ export class XrayEffect {
       this.camera.right=width;this.camera.top=height;this.camera.updateProjectionMatrix();
     }
     const hands=this.smoother.update(frame.perception.hands,frame.perception.timestampMs);
+    const revealStats=this.reveal.update(frame,hands,context);
     const maskOpacity=xrayParameter(context.parameters,'maskOpacity')*fade;
     let visibleHands=0;
     hands.forEach((hand,slot)=>{
@@ -129,24 +134,25 @@ export class XrayEffect {
     this.material.uniforms.gain!.value=xrayParameter(context.parameters,'glowIntensity');
     this.material.uniforms.fade!.value=fade;
     // Single 3D render, single composite; both view canvases receive the same result.
+    const started=performance.now();
     this.renderer.render(this.scene,this.camera);
     frame.context.drawImage(this.renderer.domElement,0,0,width,height);
     context.setDiagnostics({'3D submit + composite (ms)':Number((performance.now()-started).toFixed(2)),
       'Visible X-Ray hands':visibleHands,'3D draw calls':this.renderer.info.render.calls,
-      '3D triangles':this.renderer.info.render.triangles,'Fade opacity':Number(fade.toFixed(2))});
+      '3D triangles':this.renderer.info.render.triangles,'Fade opacity':Number(fade.toFixed(2)),...revealStats});
   }
   dispose(): void {
     if(this.disposed) return;
     this.disposed=true;
     for(const geometries of this.geometries) {geometries.left.dispose();geometries.right.dispose();}
-    this.material.dispose();this.scene.clear();
+    this.material.dispose();this.scene.clear();this.reveal?.dispose();
     // Constructor may have failed before WebGLRenderer was assigned.
     if(this.renderer) {this.renderer.renderLists.dispose();this.renderer.dispose();this.renderer.forceContextLoss();}
     this.geometries.length=0;this.hands.length=0;
   }
 }
 export async function createXrayEffect(context: GiftContext): Promise<XrayEffect> {
-  const data=await loadHandData(context.signal);context.signal.throwIfAborted();
-  const effect=new XrayEffect(data,context);await effect.prepare(context.signal);
+  const [data,atlas]=await Promise.all([loadHandData(context.signal),loadEmojiAtlas(context)]);context.signal.throwIfAborted();
+  const effect=new XrayEffect(data,atlas,context);await effect.prepare(context.signal);
   return effect;
 }

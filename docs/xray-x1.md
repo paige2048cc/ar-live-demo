@@ -1,6 +1,6 @@
 # X1: hand X-Ray
 
-X1 adds only hand skeletons. No head model, lens, emoji, coin or physics gameplay is implemented. The visual target is a transparent cyan-white skeleton with bright edges, retaining the real hand underneath. BodyParts3D attribution remains in README and the existing How to play dialog; no code or model data from the reference HTML is used.
+This document records the accepted X1 milestone: hand skeletons only. The later lens and emoji implementation is documented in [X2](xray-x2.md); no head model is used in either milestone. The visual target is a transparent cyan-white skeleton with bright edges, retaining the real hand underneath. BodyParts3D attribution remains in README and the existing How to play dialog; no code or model data from the reference HTML is used.
 
 ## Entry and ownership
 

@@ -1,6 +1,6 @@
 # AR 直播互动 Demo
 
-面试作品技术骨架。Vite + 原生 TypeScript（strict），仅使用精确锁定的 `@mediapipe/tasks-vision`；按 M0–M5 逐项验收，每项独立提交。当前已完成 N5 界面、X0 骨骼数据准备及礼物公共架构重构；现有礼物仍为占位行为，尚未实现 X1 玩法。页面标题、权限说明、状态与错误提示全部使用英文（用户在 M1 前确认）。
+面试作品技术骨架。Vite + 原生 TypeScript（strict），仅使用精确锁定的 `@mediapipe/tasks-vision`；按 M0–M5 逐项验收，每项独立提交。main 保留礼物公共架构；独立 X-Ray 分支已完成 X1 双手骨骼及裁切修复，当前 X2 透镜与表情揭晓等待验收。其他礼物保持占位行为。页面标题、权限说明、状态与错误提示全部使用英文（用户在 M1 前确认）。
 
 ## 本地运行
 
@@ -312,3 +312,9 @@ BodyParts3D, © The Database Center for Life Science licensed under CC Attributi
 `?gift=rose` 在用户开启摄像头、首个画面呈现后自动发送一次 Rose；每次重新开摄像头可再触发。它不会自动请求摄像头权限。现有占位礼物时长为 0，仍只发事件及显示 5 秒到达横幅；持续模式的队列、延时和资源生命周期已通过独立测试。
 
 公共模块：`shared/stage.ts` 提供舞台坐标及边界，`shared/expressions.ts` 提供感知层每会话基准及相对表情判断，`shared/obstacles.ts` 读取带视图标识的 DOM 障碍矩形。`crop.ts` 保留兼容导出。
+
+## X2 emoji attribution
+
+Twemoji graphics © Twitter, Inc. and other contributors, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The nine unmodified SVG files are sourced from [jdecked/twemoji v16.0.1](https://github.com/jdecked/twemoji/tree/v16.0.1/assets/svg) and self-hosted in `public/assets/emoji`; source hashes and full license are included there. Runtime rendering adds transparency, cyan glow and scanlines. No system emoji font is used for effect rendering.
+
+X2 实现与验收步骤见 [X-Ray X2](docs/xray-x2.md)。进入礼物时才加载 emoji 图片；页面默认不下载这些资源。
