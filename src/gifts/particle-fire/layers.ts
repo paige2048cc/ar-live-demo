@@ -1,10 +1,12 @@
 import type { Stage } from '../../shared/stage.ts';
+import { FireGlyphs } from './glyphs.ts';
 import { PlumeMotion } from './motion.ts';
 import { PlumeAtlas } from './plume.ts';
 import { headFireEnvelope, headPoint, headSilhouette, type HeadPose } from './pose.ts';
 
 export class HeadFireLayers {
   private readonly atlas = new PlumeAtlas();
+  private readonly glyphs = new FireGlyphs();
   private readonly nearMotion = new PlumeMotion();
   private readonly farMotion = new PlumeMotion();
   private readonly rearCanvas = document.createElement('canvas');
@@ -16,7 +18,7 @@ export class HeadFireLayers {
     this.rearContext = context;
   }
 
-  draw(ctx: CanvasRenderingContext2D, stage: Stage, pose: HeadPose, timeMs: number, alpha: number): void {
+  draw(ctx: CanvasRenderingContext2D, stage: Stage, pose: HeadPose, timeMs: number, alpha: number, density: number): void {
     const { width, height, angle } = headFireEnvelope(pose);
     const near = headPoint(pose, 0, -0.055, 0.32);
     const far = headPoint(pose, 0, -0.16, -0.75);
@@ -26,7 +28,7 @@ export class HeadFireLayers {
     const gain = alpha * pose.opacity;
     ctx.globalCompositeOperation = 'source-over';
 
-    this.drawRear(ctx, stage, pose, roll, far.x, far.y, width, height, angle, gain);
+    this.drawRear(ctx, stage, pose, roll, far.x, far.y, width, height, angle, gain, density);
 
     // The front skin picks up a soft local reflection at the fire roots.
     const shine = ctx.createRadialGradient(near.x, near.y + pose.scale * 0.16, 0,
@@ -40,11 +42,12 @@ export class HeadFireLayers {
     ctx.fillRect(near.x - pose.scale * 0.7, near.y - pose.scale * 0.55, pose.scale * 1.4, pose.scale * 1.47);
 
     ctx.globalCompositeOperation = 'source-over';
-    this.atlas.draw(ctx, roll, near.x, near.y, width * 0.89, height, angle, gain, this.nearMotion);
+    this.atlas.draw(ctx, roll, near.x, near.y, width * 0.89, height, angle, gain, this.nearMotion, density);
+    this.glyphs.draw(ctx, pose, roll, gain);
   }
 
   private drawRear(ctx: CanvasRenderingContext2D, stage: Stage, pose: HeadPose, time: number,
-    x: number, y: number, width: number, height: number, angle: number, gain: number): void {
+    x: number, y: number, width: number, height: number, angle: number, gain: number, density: number): void {
     const canvas = this.rearCanvas;
     const scale = Math.min(1, 370 / stage.width, 780 / stage.height);
     const bufferWidth = Math.max(1, Math.round(stage.width * scale));
@@ -55,7 +58,7 @@ export class HeadFireLayers {
     rear.setTransform(bufferWidth / stage.width, 0, 0, bufferHeight / stage.height, 0, 0);
     rear.clearRect(0, 0, stage.width, stage.height);
     rear.globalCompositeOperation = 'source-over';
-    this.atlas.draw(rear, time + 0.47, x, y, width * 0.94, height * 1.06, angle, gain * 0.94, this.farMotion);
+    this.atlas.draw(rear, time + 0.47, x, y, width * 0.94, height * 1.06, angle, gain * 0.94, this.farMotion, density * 0.63);
 
     // A feathered skull silhouette occludes the far side with no hard cut at the hair.
     const silhouette = headSilhouette(pose);
@@ -81,6 +84,7 @@ export class HeadFireLayers {
   dispose(): void {
     this.reset();
     this.atlas.dispose();
+    this.glyphs.dispose();
     this.rearCanvas.width = this.rearCanvas.height = 0;
   }
 }

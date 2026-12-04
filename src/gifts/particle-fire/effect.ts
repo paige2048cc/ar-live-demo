@@ -61,7 +61,7 @@ export class ParticleFire {
 
     if (alpha > 0.01) this.tintCamera(ctx, stage.width, stage.height, alpha);
     const visibility = pose ? headOcclusion(pose) : () => 1;
-    if (pose) this.fire.draw(ctx, stage, pose, frame.elapsedMs, alpha);
+    if (pose) this.fire.draw(ctx, stage, pose, frame.elapsedMs, alpha, density);
     else this.fire.reset();
     ctx.globalCompositeOperation = 'screen';
     for (const dust of this.active) {
