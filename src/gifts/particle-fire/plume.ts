@@ -9,10 +9,10 @@ function smoothstep(low: number, high: number, value: number): number {
   return t * t * (3 - 2 * t);
 }
 
-const COBALT = [40, 91, 205] as const;
-const CYAN = [62, 209, 251] as const;
-const COPPER = [244, 119, 87] as const;
-const PEARL = [225, 248, 216] as const;
+const BLUE_EDGE = [43, 108, 235] as const;
+const BLUE_SURFACE = [88, 171, 253] as const;
+const RED_BODY = [238, 63, 61] as const;
+const YELLOW_HIGHLIGHT = [255, 214, 83] as const;
 
 function bell(x: number, y: number, width: number, height: number): number {
   return Math.exp(-((x / width) ** 2 + (y / height) ** 2));
@@ -62,32 +62,29 @@ export class PlumeAtlas {
           const roll = 1 + 0.18 * Math.sin(v * 10 + u * 3 + phase)
             + 0.10 * Math.cos(v * 17 - u * 7 + phase * 2);
           const base = bell(u - 0.07, v - 0.37, 0.49, 0.31);
-          const bridge = bell(u + 0.08, v + 0.03, 0.39, 0.49);
-          const wake = bell(u + 0.16, v + 0.56, 0.36, 0.30);
+          const bridge = bell(u + 0.08, v + 0.11, 0.49, 0.54);
+          const wake = bell(u + 0.16, v + 0.55, 0.43, 0.34);
           const boundary = (1 - smoothstep(0.72, 0.99, Math.abs(x)))
             * (1 - smoothstep(0.72, 0.99, Math.abs(y)));
-          const field = (base * 0.83 + bridge * 0.62 + wake * 0.24) * roll * boundary;
-          const core = smoothstep(0.30, 1.09, field);
-          // Color comes from position in the flow. The hot channels do not all
-          // turn yellow as density rises.
-          const warmSide = smoothstep(-0.38, 0.18, -u + 0.24 * Math.sin(phase + v * 7) + v * 0.19);
-          const brightBlue = smoothstep(0.17, 0.86, field);
-          const whiteCore = core * 0.46;
+          const field = (base * 0.83 + bridge * 0.62 + wake * 0.30) * roll * boundary;
+          // Nested bands share the same field and move together as the fire rolls.
+          const blueBand = smoothstep(0.12, 0.40, field);
+          const redBand = smoothstep(0.35, 0.63, field);
+          const yellowBand = smoothstep(0.86, 1.17, field) * 0.96;
           const grain = grains[row * WIDTH + column]!;
-          const density = smoothstep(0.09, 0.54, field);
-          const edgeBreakup = smoothstep(0.08, 0.50, field + (grain - 0.5) * 0.38);
-          const fleck = smoothstep(0.82, 1, grain) * smoothstep(0.055, 0.40, field);
-          const glint = fleck * 0.41;
+          const density = smoothstep(0.055, 0.48, field);
+          const edgeBreakup = smoothstep(0.07, 0.42, field + (grain - 0.5) * 0.33);
+          const fleck = smoothstep(0.82, 1, grain) * smoothstep(0.045, 0.37, field);
+          const glint = fleck * 0.34;
           const i = (row * WIDTH + column) * 4;
           for (let channel = 0; channel < 3; channel++) {
-            const blue = COBALT[channel]! + (CYAN[channel]! - COBALT[channel]!) * brightBlue;
-            const color = blue + (COPPER[channel]! - blue) * warmSide;
-            const hot = color + (PEARL[channel]! - color) * whiteCore;
-            pixels[i + channel] = hot + (255 - hot) * glint;
+            const blue = BLUE_EDGE[channel]! + (BLUE_SURFACE[channel]! - BLUE_EDGE[channel]!) * blueBand;
+            const red = blue + (RED_BODY[channel]! - blue) * redBand;
+            const heat = red + (YELLOW_HIGHLIGHT[channel]! - red) * yellowBand;
+            pixels[i + channel] = heat + (255 - heat) * glint;
           }
-          // Sharpen the coherent body and reveal grains in its surface and edge.
-          pixels[i + 3] = 255 * Math.min(0.94, density * (0.59 + core * 0.34) * (0.31 + edgeBreakup * 0.69)
-            * (0.74 + grain * 0.26) + fleck * 0.38);
+          pixels[i + 3] = 255 * Math.min(0.98, density * (0.65 + redBand * 0.36) * (0.38 + edgeBreakup * 0.62)
+            * (0.79 + grain * 0.21) + fleck * 0.28);
         }
       }
       context.putImageData(image, frame % COLUMNS * WIDTH, Math.floor(frame / COLUMNS) * HEIGHT);

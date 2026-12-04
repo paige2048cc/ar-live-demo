@@ -114,6 +114,17 @@ export class HeadTracker {
   }
 }
 
+/** Extend the fire above the forehead and behind the face using the tracked skull axes. */
+export function headFireEnvelope(pose: HeadPose) {
+  const yaw = Math.abs(pose.front.x) / Math.hypot(pose.front.x, pose.front.y, pose.front.z);
+  return {
+    center: headPoint(pose, 0, -0.55, -0.23),
+    width: pose.scale * (2.59 + 0.36 * yaw),
+    height: pose.scale * 3.10,
+    angle: Math.atan2(-pose.down.x, pose.down.y) * 0.42,
+  };
+}
+
 /** Orthographic ellipsoid silhouette and conditional mid-depth at a screen point. */
 export function headOcclusion(pose: HeadPose): (point: Vec3) => number {
   const axes = [pose.right, pose.down, pose.front];

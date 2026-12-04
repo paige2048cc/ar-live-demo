@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitHead, HeadTracker, headPoint, headOcclusion } from '../src/gifts/particle-fire/pose.ts';
+import { fitHead, HeadTracker, headPoint, headOcclusion, headFireEnvelope } from '../src/gifts/particle-fire/pose.ts';
 import { calculateStage } from '../src/shared/stage.ts';
 
 const size = { width: 400, height: 800 };
@@ -36,4 +36,17 @@ test('head tracker holds a missing sample briefly and fades without refreshing s
   assert.ok(fading.opacity > 0 && fading.opacity < 1);
   assert.equal(tracker.update(input, stage, 500), null);
   assert.equal(tracker.update({ ...input, timestampMs: 501 }, stage, 501).opacity, 1);
+});
+
+
+test('the flame envelope reaches above the face and moves toward the back of the head in either profile', () => {
+  const facing = fitHead(sample, stage, 1);
+  const frontalEnvelope = headFireEnvelope(facing);
+  assert.ok(frontalEnvelope.center.y < facing.center.y);
+  for (const direction of [-1, 1]) {
+    const profile = fitHead({ ...sample, across: { x: 0.1, y: 0, z: direction * 0.24 } }, stage, 1);
+    const envelope = headFireEnvelope(profile);
+    assert.ok((envelope.center.x - profile.center.x) * profile.front.x < 0);
+    assert.ok(envelope.width > frontalEnvelope.width);
+  }
 });
