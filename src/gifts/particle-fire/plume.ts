@@ -14,10 +14,6 @@ const BLUE_SURFACE = [88, 171, 253] as const;
 const RED_BODY = [238, 63, 61] as const;
 const YELLOW_HIGHLIGHT = [255, 214, 83] as const;
 
-function bell(x: number, y: number, width: number, height: number): number {
-  return Math.exp(-((x / width) ** 2 + (y / height) ** 2));
-}
-
 /** A single connected density field with a broad root and a thinner rising wake.
  * Every part shares the same low-frequency deformation and upward-moving heat.
  */
@@ -52,21 +48,24 @@ export class PlumeAtlas {
       for (let row = 0; row < HEIGHT; row++) {
         const y = row / (HEIGHT - 1) * 2 - 1;
         const lift = (1 - y) / 2;
-        // A bend travels up the whole plume, with the base staying comparatively anchored.
-        const lean = lift * (0.20 * Math.sin(phase + y * 4.3) + 0.08 * Math.sin(phase * 2 + y * 6));
-        const pulse = 1 + 0.09 * Math.sin(phase + y * 4);
+        // Keep the broad base anchored. The crown leans and curls as a single
+        // contour, with the same rolling disturbance moving up its interior.
+        const lean = lift * (0.26 * Math.sin(phase + y * 2.65) + 0.08 * Math.sin(phase * 2 + y * 3.6))
+          + lift ** 2 * 0.25;
+        const swell = 1 + 0.10 * Math.sin(phase + y * 4.4);
         for (let column = 0; column < WIDTH; column++) {
           const x = column / (WIDTH - 1) * 2 - 1;
-          const u = (x - lean + 0.12 * y) / pulse;
-          const v = y + 0.065 * Math.cos(phase + x * 5 + y * 3);
-          const roll = 1 + 0.18 * Math.sin(v * 10 + u * 3 + phase)
-            + 0.10 * Math.cos(v * 17 - u * 7 + phase * 2);
-          const base = bell(u - 0.07, v - 0.37, 0.49, 0.31);
-          const bridge = bell(u + 0.08, v + 0.11, 0.49, 0.54);
-          const wake = bell(u + 0.16, v + 0.55, 0.43, 0.34);
-          const boundary = (1 - smoothstep(0.72, 0.99, Math.abs(x)))
-            * (1 - smoothstep(0.72, 0.99, Math.abs(y)));
-          const field = (base * 0.83 + bridge * 0.62 + wake * 0.30) * roll * boundary;
+          const v = y + 0.052 * Math.cos(phase + x * 4 + y * 3);
+          const rise = smoothstep(-0.95, -0.61, v);
+          const base = smoothstep(-0.59, 0.53, v);
+          const spread = (0.16 + 0.37 * base + 0.07 * rise) * swell;
+          const side = (x - lean) / spread;
+          const contour = Math.exp(-1.35 * side * side);
+          const root = 1 - smoothstep(0.48, 0.94, v);
+          const roll = 1 + 0.13 * Math.sin(v * 10 + side * 1.7 + phase)
+            + 0.065 * Math.cos(v * 16 - side * 2.8 + phase * 2);
+          const boundary = 1 - smoothstep(0.75, 0.99, Math.abs(x));
+          const field = contour * rise * root * (0.72 + 0.53 * base) * roll * boundary;
           // Nested bands share the same field and move together as the fire rolls.
           const blueBand = smoothstep(0.12, 0.40, field);
           const redBand = smoothstep(0.35, 0.63, field);
@@ -83,8 +82,8 @@ export class PlumeAtlas {
             const heat = red + (YELLOW_HIGHLIGHT[channel]! - red) * yellowBand;
             pixels[i + channel] = heat + (255 - heat) * glint;
           }
-          pixels[i + 3] = 255 * Math.min(0.98, density * (0.65 + redBand * 0.36) * (0.38 + edgeBreakup * 0.62)
-            * (0.79 + grain * 0.21) + fleck * 0.28);
+          pixels[i + 3] = 255 * Math.min(0.83, density * (0.53 + redBand * 0.32) * (0.32 + edgeBreakup * 0.68)
+            * (0.79 + grain * 0.21) + fleck * 0.26);
         }
       }
       context.putImageData(image, frame % COLUMNS * WIDTH, Math.floor(frame / COLUMNS) * HEIGHT);
