@@ -49,3 +49,21 @@ test('visible fire characters keep rising as the bright core changes', (t) => {
   }
   assert.ok(comparisons > 100);
 });
+
+test('the fingertip wake displaces upper bands more than lower bands during a swipe', () => {
+  const motion = new PlumeMotion(145);
+  for (let time = 0; time <= 160; time += 20) {
+    motion.update({ x: 60 + time * 0.24, y: 75 - time * 0.1 }, time, 90);
+  }
+  assert.deepEqual(motion.offset(0), { x: 0, y: 0 });
+  for (const axis of ['x', 'y']) {
+    const low = Math.abs(motion.offset(0.2)[axis]);
+    const middle = Math.abs(motion.offset(0.55)[axis]);
+    const top = Math.abs(motion.offset(1)[axis]);
+    assert.ok(low > 0 && low < middle && middle < top);
+  }
+  for (let time = 180; time <= 340; time += 20) {
+    motion.update({ x: 98.4, y: 59 }, time, 90);
+  }
+  assert.ok(Math.hypot(motion.offset(1).x, motion.offset(1).y) < 0.01);
+});

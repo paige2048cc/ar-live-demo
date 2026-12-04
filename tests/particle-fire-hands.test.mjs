@@ -36,12 +36,12 @@ test('each hand lights only after entering and staying in the face fire, and fir
     const hands = [sample(152, 'Left'), sample(248, 'Right')];
     frame(interaction, t, t % 80 ? hands : hands.reverse());
   }
-  const first = interaction.hands.map(tracked => tracked.digits[1].flame?.litAt);
+  const first = interaction.hands.map(tracked => tracked.flame?.litAt);
   assert.equal(interaction.hands.length, 2);
   assert.ok(first.every(at => at > 0));
-  assert.ok(interaction.hands.every(tracked => tracked.digits.filter(digit => digit.flame).length === 1));
+  assert.ok(interaction.hands.every(tracked => tracked.flame?.index === 1));
   frame(interaction, 320, [sample(152, 'Left'), sample(248, 'Right')]);
-  assert.deepEqual(interaction.hands.map(tracked => tracked.digits[1].flame?.litAt), first);
+  assert.deepEqual(interaction.hands.map(tracked => tracked.flame?.litAt), first);
 });
 
 test('a brief pass and a hand first detected inside the face do not light', () => {
@@ -49,12 +49,12 @@ test('a brief pass and a hand first detected inside the face do not light', () =
   const sample = x => hand(x, 350, { tip: [x, 270] });
   frame(interaction, 0, [sample(200)]);
   frame(interaction, 140, [sample(200)]);
-  assert.equal(interaction.hands[0].digits[1].flame, null);
+  assert.equal(interaction.hands[0].flame, null);
   frame(interaction, 170, [sample(295)]);
   frame(interaction, 200, [sample(248)]);
   frame(interaction, 230, [sample(290)]);
   frame(interaction, 260, [sample(316)]);
-  assert.equal(interaction.hands[0].digits[1].flame, null);
+  assert.equal(interaction.hands[0].flame, null);
 });
 
 test('a non-thumb wins simultaneous contact, and the thumb works on its own', () => {
@@ -63,31 +63,39 @@ test('a non-thumb wins simultaneous contact, and the thumb works on its own', ()
     const sample = x => hand(x, 420, { thumb: [x, 275], tip: otherFinger ? [x + 4, 280] : undefined });
     frame(interaction, 0, [sample(105)]);
     for (const t of [40, 80, 120, 160, 200, 240]) frame(interaction, t, [sample(160)]);
-    const lit = interaction.hands[0].digits.flatMap((digit, i) => digit.flame ? [i] : []);
-    assert.deepEqual(lit, [otherFinger ? 1 : 0]);
+    assert.equal(interaction.hands[0].flame?.index, otherFinger ? 1 : 0);
   }
 });
 
-test('crown grab takes priority over overlapping fingertips and commits while closing', () => {
+test('a bad fingertip sample does not drop or transfer a burning flame', () => {
   const interaction = new HandInteraction();
-  frame(interaction, 0, [hand(200, 178, { closed: true })]);
-  frame(interaction, 110, [hand(200, 178, { closed: true })]);
-  assert.equal(interaction.hands[0].grab, null);
-  for (const t of [150, 195, 240, 285, 330]) frame(interaction, t, [hand(200, 178, { thumb: [196, 220] })]);
-  assert.ok(interaction.hands[0].grab);
-  assert.ok(interaction.hands[0].digits.every(digit => digit.flame === null));
-  for (const t of [375, 420, 465]) frame(interaction, t, [hand(200, 178, { closed: true })]);
-  const litAt = interaction.hands[0].palmFire?.litAt;
-  assert.equal(litAt, 465);
-  frame(interaction, 510, [hand(245, 169, { closed: true })]);
-  frame(interaction, 550, [hand(300, 151)]);
-  assert.equal(interaction.hands[0].palmFire?.litAt, litAt);
-  assert.ok(interaction.hands[0].digits.every(digit => digit.flame === null));
-  frame(interaction, 590, []);
-  frame(interaction, 710, []);
-  assert.notEqual(interaction.hands[0].palmFire, null);
-  frame(interaction, 1080, []);
+  const sample = (wristX, tipX, tipY, label = 'Right') => hand(wristX, 400, { tip: [tipX, tipY], label });
+  frame(interaction, 0, [sample(104, 104, 270)]);
+  for (const t of [40, 80, 120, 160, 200]) frame(interaction, t, [sample(150, 150, 270)]);
+  const flame = interaction.hands[0].flame;
+  assert.equal(flame.index, 1);
+  const before = flame.anchor;
+  frame(interaction, 240, [sample(150, 158, 338)]);
+  assert.deepEqual(flame.anchor, before);
+  assert.equal(flame.lastSeenAt, 200);
+  frame(interaction, 270, [sample(150, 151, 270, 'Left')]);
+  assert.equal(interaction.hands[0].flame, flame);
+  assert.equal(interaction.hands[1].flame, null);
+  frame(interaction, 305, [sample(174, 174, 270)]);
+  assert.equal(flame.index, 1);
+  assert.equal(flame.lastSeenAt, 305);
+  assert.ok(flame.anchor.x > before.x && flame.anchor.x < 174);
+  frame(interaction, 460, []);
+  assert.equal(interaction.hands[0].flame, flame);
+  frame(interaction, 810, []);
   assert.equal(interaction.hands.length, 0);
+});
+
+test('opening and closing near the crown no longer starts a hand effect', () => {
+  const interaction = new HandInteraction();
+  frame(interaction, 0, [hand(195, 136)]);
+  for (const t of [40, 80, 120, 160, 200]) frame(interaction, t, [hand(195, 136, { closed: true })]);
+  assert.equal(interaction.hands[0].flame, null);
 });
 
 test('a stale sample or missing face cannot complete a pending contact', () => {
@@ -97,8 +105,8 @@ test('a stale sample or missing face cannot complete a pending contact', () => {
   frame(interaction, 45, [sample(148)]);
   frame(interaction, 90, [sample(148)]);
   frame(interaction, 190, [sample(148)], head, 90);
-  assert.equal(interaction.hands[0].digits[1].flame, null);
+  assert.equal(interaction.hands[0].flame, null);
   frame(interaction, 215, [sample(148)], null);
   frame(interaction, 400, [sample(148)]);
-  assert.equal(interaction.hands[0].digits[1].flame, null);
+  assert.equal(interaction.hands[0].flame, null);
 });

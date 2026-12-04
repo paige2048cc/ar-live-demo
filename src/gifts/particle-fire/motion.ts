@@ -9,6 +9,10 @@ export class PlumeMotion {
   private readonly history: Anchor[] = [];
   private scale = 1;
 
+  private readonly lagMs: number;
+
+  constructor(lagMs = 220) { this.lagMs = lagMs; }
+
   update(point: Point, time: number, scale: number): void {
     const last = this.history.at(-1);
     if (last && (time - last.time > 200 || Math.hypot(point.x - last.x, point.y - last.y) > scale * 0.82)) {
@@ -24,8 +28,8 @@ export class PlumeMotion {
     const latest = this.history.at(-1);
     const oldest = this.history[0];
     if (!latest || !oldest || lift <= 0) return { x: 0, y: 0 };
-    // The attached root is current. The high flame retains up to 220 ms of its path.
-    const earlier = latest.time - 220 * lift ** 1.52;
+    // The attached root is current. Higher bands sample farther back.
+    const earlier = latest.time - this.lagMs * lift ** 1.52;
     let before = oldest;
     let after = oldest;
     for (const point of this.history) {

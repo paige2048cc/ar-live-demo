@@ -13,8 +13,8 @@ export const DUST_COLORS = ['#c8fdff', '#a9dfed', '#ecffb7', '#fff5ae', '#ffbc91
 
 export const HAND_FIRE = {
   touchMs: 105,
-  graspMs: 85,
-  grabWindowMs: 1000,
+  tipDeadZone: 0.025,
+  tipWakeMs: 145,
   lostHoldMs: 140,
   lostFadeMs: 360,
   sampleGapMs: 250,

@@ -167,7 +167,7 @@ export class PlumeAtlas {
 
   draw(ctx: CanvasRenderingContext2D, time: number, x: number, y: number,
     width: number, height: number, angle: number, opacity: number, motion: PlumeMotion, density: number,
-    glyphs?: FireGlyphs): void {
+    glyphs?: FireGlyphs, rootRow = 1): void {
     if (opacity <= 0.01) return;
     const frame = time * 12 % FRAMES;
     const first = Math.floor(frame);
@@ -182,7 +182,7 @@ export class PlumeAtlas {
     // Warp horizontal strips of the same connected animated field. Offsets are
     // sampled at shared row edges so the flame keeps a continuous silhouette.
     const at = (row: number) => {
-      const { x: dx, y: dy } = motion.offset(1 - row / strips);
+      const { x: dx, y: dy } = motion.offset(Math.max(0, 1 - row / strips / rootRow));
       return { x: dx * cos + dy * sin, y: height * (row / strips - 0.5) - dx * sin + dy * cos };
     };
     const bands = Array.from({ length: strips + 1 }, (_, row) => at(row));
@@ -270,16 +270,10 @@ export class PlumeAtlas {
   }
 
   drawMiniature(ctx: CanvasRenderingContext2D, time: number, anchor: PlumePoint,
-    width: number, height: number, angle: number, opacity: number): void {
-    const frame = time * 12 % FRAMES;
-    const first = Math.floor(frame);
-    this.sampleFrame(first, frame - first);
-    ctx.save();
-    ctx.translate(anchor.x, anchor.y);
-    ctx.rotate(angle);
-    ctx.globalAlpha = opacity;
-    ctx.drawImage(this.blend, -width / 2, -height * 0.82, width, height);
-    ctx.restore();
+    width: number, height: number, motion: PlumeMotion, opacity: number): void {
+    const rootRow = 0.82;
+    this.draw(ctx, time, anchor.x, anchor.y - height * (rootRow - 0.5),
+      width, height, 0, opacity, motion, 0.072, undefined, rootRow);
   }
 
   private sampleFrame(first: number, fraction: number): void {

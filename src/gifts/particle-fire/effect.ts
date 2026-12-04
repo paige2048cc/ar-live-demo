@@ -40,7 +40,7 @@ export class ParticleFire {
   private intensity = 0;
 
   draw(frame: GiftFrame, density: number): {
-    count: number; tracking: string; fingertips: number; palms: number; grasping: number; sparks: number;
+    count: number; tracking: string; fingertips: number; sparks: number;
   } {
     const { context: ctx, stage } = frame;
     const time = frame.elapsedMs / 1000;
@@ -72,8 +72,8 @@ export class ParticleFire {
     const hands = this.handInteraction.hands;
     const transferOrigins: Point[] = [];
     for (const hand of hands) {
-      for (const flame of [hand.palmFire, ...hand.digits.map(digit => digit.flame)]) {
-        if (flame && frame.elapsedMs - flame.litAt < HAND_FIRE.transferMs) transferOrigins.push(flame.origin);
+      if (hand.flame && frame.elapsedMs - hand.flame.litAt < HAND_FIRE.transferMs) {
+        transferOrigins.push(hand.flame.origin);
       }
     }
     const emitting = frame.remainingMs > FIRE.fadeOutMs;
@@ -97,9 +97,7 @@ export class ParticleFire {
     return {
       count: this.active.length,
       tracking: pose?.opacity === 1 ? 'Tracking' : pose ? 'Fading' : 'Waiting for face',
-      fingertips: hands.reduce((total, hand) => total + hand.digits.filter(digit => digit.flame).length, 0),
-      palms: hands.filter(hand => hand.palmFire).length,
-      grasping: hands.filter(hand => hand.grab?.closedAt != null).length,
+      fingertips: hands.filter(hand => hand.flame).length,
       sparks,
     };
   }
