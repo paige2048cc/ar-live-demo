@@ -1,3 +1,5 @@
+import type { PlumeMotion } from './motion.ts';
+
 const WIDTH = 156;
 const HEIGHT = 188;
 const FRAMES = 24;
@@ -95,7 +97,7 @@ export class PlumeAtlas {
   }
 
   draw(ctx: CanvasRenderingContext2D, time: number, x: number, y: number,
-    width: number, height: number, angle: number, opacity: number): void {
+    width: number, height: number, angle: number, opacity: number, motion: PlumeMotion): void {
     if (opacity <= 0.01) return;
     const frame = time * 12 % FRAMES;
     const first = Math.floor(frame);
@@ -114,7 +116,26 @@ export class PlumeAtlas {
     ctx.translate(x, y);
     ctx.rotate(angle);
     ctx.globalAlpha = opacity;
-    ctx.drawImage(this.blend, -width / 2, -height / 2, width, height);
+    const strips = 24;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    // Warp horizontal strips of the same connected animated field. Offsets are
+    // sampled at shared row edges so the flame keeps a continuous silhouette.
+    const at = (row: number) => {
+      const { x: dx, y: dy } = motion.offset(1 - row / strips);
+      return { x: dx * cos + dy * sin, y: height * (row / strips - 0.5) - dx * sin + dy * cos };
+    };
+    let top = at(0);
+    for (let row = 0; row < strips; row++) {
+      const bottom = at(row + 1);
+      const sourceTop = HEIGHT * row / strips, sourceHeight = HEIGHT / strips;
+      const stripHeight = Math.max(0.01, bottom.y - top.y);
+      ctx.save();
+      ctx.transform(1, 0, (bottom.x - top.x) / stripHeight, 1, top.x, top.y);
+      ctx.drawImage(this.blend, 0, sourceTop, WIDTH, sourceHeight,
+        -width / 2, 0, width, stripHeight + 0.18);
+      ctx.restore();
+      top = bottom;
+    }
     ctx.restore();
   }
 

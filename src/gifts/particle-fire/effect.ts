@@ -1,7 +1,7 @@
 import type { GiftFrame } from '../types.ts';
 import { DUST_COLORS, FIRE } from './config.ts';
-import { PlumeAtlas } from './plume.ts';
-import { HeadTracker, headFireEnvelope, headOcclusion, headPoint, type HeadPose, type Vec3 } from './pose.ts';
+import { HeadFireLayers } from './layers.ts';
+import { HeadTracker, headOcclusion, headPoint, type HeadPose, type Vec3 } from './pose.ts';
 
 interface Dust extends Vec3 {
   vx: number; vy: number; age: number; lifetime: number; size: number;
@@ -20,7 +20,7 @@ function colorAt(y: number, z: number, wave: number): number {
 
 export class ParticleFire {
   private readonly tracker = new HeadTracker();
-  private readonly plume = new PlumeAtlas();
+  private readonly fire = new HeadFireLayers();
   private readonly active: Dust[] = [];
   private readonly available: Dust[] = Array.from({ length: FIRE.dustLimit }, () =>
     ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, age: 0, lifetime: 0, size: 0, color: 0, phase: 0 }));
@@ -51,6 +51,7 @@ export class ParticleFire {
         dust.vy *= stage.height / this.viewportHeight;
       }
       this.previous = null;
+      this.fire.reset();
       this.viewportWidth = stage.width;
       this.viewportHeight = stage.height;
     }
@@ -60,10 +61,8 @@ export class ParticleFire {
 
     if (alpha > 0.01) this.tintCamera(ctx, stage.width, stage.height, alpha);
     const visibility = pose ? headOcclusion(pose) : () => 1;
-    if (pose) {
-      const { center, width, height, angle } = headFireEnvelope(pose);
-      this.plume.draw(ctx, time, center.x, center.y, width, height, angle, alpha * pose.opacity);
-    }
+    if (pose) this.fire.draw(ctx, stage, pose, frame.elapsedMs, alpha);
+    else this.fire.reset();
     ctx.globalCompositeOperation = 'screen';
     for (const dust of this.active) {
       const opacity = alpha * (1 - dust.age / dust.lifetime) ** 1.25 * visibility(dust);
@@ -133,6 +132,6 @@ export class ParticleFire {
 
   dispose(): void {
     this.active.length = this.available.length = 0;
-    this.plume.dispose();
+    this.fire.dispose();
   }
 }

@@ -125,6 +125,23 @@ export function headFireEnvelope(pose: HeadPose) {
   };
 }
 
+/** Project the skull's three axes to an ellipse for the far flame mask. */
+export function headSilhouette(pose: HeadPose) {
+  const axes = [pose.right, pose.down, pose.front];
+  let xx = 0, xy = 0, yy = 0;
+  for (const axis of axes) {
+    xx += axis.x * axis.x;
+    xy += axis.x * axis.y;
+    yy += axis.y * axis.y;
+  }
+  const span = Math.hypot(xx - yy, 2 * xy);
+  return {
+    width: Math.sqrt((xx + yy + span) * 0.5) * 1.05,
+    height: Math.sqrt(Math.max(0, (xx + yy - span) * 0.5)) * 1.04,
+    angle: Math.atan2(2 * xy, xx - yy) * 0.5,
+  };
+}
+
 /** Orthographic ellipsoid silhouette and conditional mid-depth at a screen point. */
 export function headOcclusion(pose: HeadPose): (point: Vec3) => number {
   const axes = [pose.right, pose.down, pose.front];
