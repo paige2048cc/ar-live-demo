@@ -1,6 +1,8 @@
 import type { Point, Stage } from '../../shared/stage.ts';
+import { EMPTY_LOBE, type SurfaceLobe, type SurfaceMap } from './surface.ts';
+import { projectOnBase } from './poke-projection.ts';
 import type { PerceptionResult } from '../../vision.ts';
-import { FACE_EXPRESSION_WARP as CONFIG, type FisheyeParameter } from './config.ts';
+import { FACE_EXPRESSION_WARP as CONFIG, SURFACE, type FisheyeParameter } from './config.ts';
 
 type Options = Readonly<Record<FisheyeParameter, number>>;
 type FaceCoefficients = PerceptionResult['expressions'];
@@ -40,8 +42,7 @@ function expressionTargets(expressions: FaceCoefficients, options: Options) {
 }
 
 type Face = PerceptionResult['faceLandmarks'][number];
-type Lobe = readonly [x: number, y: number, radius: number, strength: number];
-const NO_LOBE: Lobe = [0, 0, 1, 0];
+
 
 function center(face: Face, indices: readonly number[]): Point | null {
   let x = 0, y = 0;
@@ -63,7 +64,7 @@ export class FisheyeExpressions {
   private lastFace: Face | undefined;
 
   update(perception: Pick<PerceptionResult, 'faceLandmarks' | 'expressions'>, stage: Stage, fit: number, inner: number,
-    deltaMs: number, options: Options) {
+    deltaMs: number, options: Options, baseMap: SurfaceMap = point => point) {
     const face = perception.faceLandmarks[0];
     if (face) this.lastFace = face;
     const dt = deltaMs / 1000;
@@ -91,14 +92,21 @@ export class FisheyeExpressions {
       return Math.hypot(start.x - end.x, start.y - end.y);
     };
     const faceWidth = Math.max(pairDistance(CONFIG.cheekPair), pairDistance(CONFIG.verticalPair) * CONFIG.verticalWidthRatio);
-    const lobe = (anchors: readonly number[], radius: number, strength: number): Lobe => {
-      if (!this.lastFace || !faceWidth || !strength) return NO_LOBE;
+    const lobe = (anchors: readonly number[], radius: number, strength: number): SurfaceLobe => {
+      if (!this.lastFace || !faceWidth || !strength) return EMPTY_LOBE;
       const anchor = center(this.lastFace, anchors);
-      if (!anchor) return NO_LOBE;
-      const point = project(anchor);
-      return [point.x, point.y, radius * faceWidth, strength];
+      if (!anchor) return EMPTY_LOBE;
+      const point = projectOnBase(project(anchor), baseMap);
+      return point ? [point.x, point.y, radius * faceWidth, strength * SURFACE.expressionGain] : EMPTY_LOBE;
     };
+    const mouth = face && center(face, CONFIG.mouth);
+    const outline = face ? CONFIG.mouthOutline.map(index => face[index]) : [];
+    const mouthOutline = outline.length && outline.every(point => point && Number.isFinite(point.x) && Number.isFinite(point.y))
+      ? outline.map(point => project(point!))
+      : [];
     return {
+      mouthOutline,
+      mouthSample: mouth ? project(mouth) : null,
       jaw: lobe(CONFIG.mouth, options.jawRadius, jaw),
       leftEye: lobe(CONFIG.leftEye, options.eyeRadius, leftEye),
       rightEye: lobe(CONFIG.rightEye, options.eyeRadius, rightEye),

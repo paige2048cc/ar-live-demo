@@ -1,9 +1,13 @@
 import { normalizedToStagePixel, type Point } from '../../shared/stage.ts';
 import type { ResourceScope } from '../resources.ts';
 import type { GiftFrame, ParameterValue } from '../types.ts';
-import { FACE_EXPRESSION_WARP, FISHEYE, FISHEYE_PARAMETERS, HEIGHT_FIELD, fisheyeParameter, type FisheyeParameter } from './config.ts';
+import { FISHEYE, FISHEYE_NUMERIC_PARAMETERS, HAND_POKE, POKE_TRIGGERS, SURFACE, fisheyeParameter, type FisheyeParameter } from './config.ts';
+import { CriticalSpring } from './critical-spring.ts';
 import { FisheyeExpressions } from './expressions.ts';
+import { HandPokes } from './hand-poke.ts';
+import { baseSampleMap, cameraPointInGlass, projectOnBase } from './poke-projection.ts';
 import { MirrorHeightField } from './height-field.ts';
+import { EMPTY_LOBE, glassSample, interiorSamples, locateSample, magnificationAt, pressRidgeRadius, sampleMagnification, type SurfaceLobe } from './surface.ts';
 import { fragmentShader, vertexShader } from './shader.ts';
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string, resources: ResourceScope) {
@@ -43,11 +47,10 @@ export function createFisheyeEffect(resources: ResourceScope) {
   const progress = uniform('uProgress'), vignette = uniform('uVignette'), glare = uniform('uGlare');
   const jaw = uniform('uJaw'), leftEye = uniform('uLeftEye'), rightEye = uniform('uRightEye');
   const pucker = uniform('uPucker'), angry = uniform('uAngry');
-  gl.uniform1f(uniform('uExpressionEdgeFade'), FACE_EXPRESSION_WARP.edgeFadeStart);
+  const pokeUniforms = [uniform('uPokes[0]'), uniform('uPokes[1]')];
   const waveRefraction = uniform('uWaveRefraction');
   gl.uniform1i(uniform('uCamera'), 0);
   gl.uniform1i(uniform('uHeight'), 1);
-  gl.uniform1f(uniform('uWaveEdgeFade'), HEIGHT_FIELD.edgeFadeStart);
   gl.uniform1f(uniform('uRadius'), FISHEYE.radius);
   gl.uniform3f(uniform('uBackground'), ...FISHEYE.background);
   gl.uniform3f(uniform('uRimColor'), ...FISHEYE.rimColor);
@@ -61,8 +64,24 @@ export function createFisheyeEffect(resources: ResourceScope) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
+  const pokes = new HandPokes();
+  const smoothing = new Map<number, {
+    x: CriticalSpring; y: CriticalSpring; tipX: CriticalSpring; tipY: CriticalSpring;
+    radius: CriticalSpring; strength: CriticalSpring; direction: Point;
+  }>();
+  const releaseTimes: number[] = [];
   const expressions = new FisheyeExpressions();
   const field = new MirrorHeightField();
+  let heightData: Float32Array<ArrayBuffer> | null = null;
+  const waveSample = (point: Point): number => {
+    const size = field.resolution, end = size - 1;
+    const x = Math.max(0, Math.min(end, (point.x + 1) * end / 2));
+    const y = Math.max(0, Math.min(end, (point.y + 1) * end / 2));
+    const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(end, x0 + 1), y1 = Math.min(end, y0 + 1);
+    const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+    const read = (i: number, j: number) => heightData?.[j * size + i] ?? 0;
+    return lerp(lerp(read(x0, y0), read(x1, y0), x - x0), lerp(read(x0, y1), read(x1, y1), x - x0), y - y0);
+  };
   const heightTexture = gl.createTexture();
   if (!heightTexture) throw new Error('Could not allocate the Fisheye Mirror height texture.');
   resources.add(() => gl.deleteTexture(heightTexture));
@@ -77,10 +96,15 @@ export function createFisheyeEffect(resources: ResourceScope) {
   gl.activeTexture(gl.TEXTURE0);
   let faceX = 0.5, faceY = 0.5;
   let previousVideoTime = -1, textureWidth = 0, textureHeight = 0;
+  const press = (position: Point, radius: number, depth: number) => field.press(position, radius, depth);
   return {
-    press(position: Point, radius: number, depth: number) { field.press(position, radius, depth); },
+    press,
     draw(frame: GiftFrame, parameters: Readonly<Record<string, ParameterValue>>) {
-      const options = Object.fromEntries(FISHEYE_PARAMETERS.map(({ id }) => [id, fisheyeParameter(parameters, id)])) as Record<FisheyeParameter, number>;
+      const options = Object.fromEntries(FISHEYE_NUMERIC_PARAMETERS.map(({ id }) => [id, fisheyeParameter(parameters, id)])) as Record<FisheyeParameter, number>;
+      const trigger = (setting: typeof POKE_TRIGGERS[number]) => {
+        const value = parameters[setting.id];
+        return typeof value === 'boolean' ? value : setting.default;
+      };
       const { stage, video } = frame;
       const source = stage.crop;
       const entrance = Math.min(1, frame.elapsedMs / options.enterMs);
@@ -122,25 +146,92 @@ export function createFisheyeEffect(resources: ResourceScope) {
       const scale = inner / (Math.hypot(x, y) * 0.5 * (1 + options.framingPadding));
       const focusX = (faceX - 0.5) * x * scale / inner;
       const focusY = (faceY - 0.5) * y * scale / inner;
-      const focusScale = Math.max(1, Math.hypot(focusX, focusY) / 0.95);
+      const focusScale = Math.max(1, Math.hypot(focusX, focusY) / 0.45);
       gl.uniform2f(aspect, x, y);
       gl.uniform4f(crop, source.x / source.sourceWidth, source.y / source.sourceHeight,
         source.width / source.sourceWidth, source.height / source.sourceHeight);
-      gl.uniform2f(focus, focusX / focusScale, focusY / focusScale);
+      const barrelFocus = { x: focusX / focusScale, y: focusY / focusScale };
+      gl.uniform2f(focus, barrelFocus.x, barrelFocus.y);
       gl.uniform1f(rim, FISHEYE.radius * options.rimWidth);
       gl.uniform1f(fit, scale);
-      gl.uniform1f(strength, options.strength);
+      const baseSlope = SURFACE.maxBaseSlope * options.strength / (1 + options.strength);
+      const baseMap = baseSampleMap(barrelFocus, baseSlope);
+      gl.uniform1f(strength, baseSlope);
       gl.uniform1f(progress, blend);
       gl.uniform1f(vignette, options.vignette);
       gl.uniform1f(glare, options.glare);
-      const warp = expressions.update(frame.perception, stage, scale, inner, frame.deltaMs, options);
+      const warp = expressions.update(frame.perception, stage, scale, inner, frame.deltaMs, options, baseMap);
       gl.uniform4f(jaw, ...warp.jaw);
       gl.uniform4f(leftEye, ...warp.leftEye);
       gl.uniform4f(rightEye, ...warp.rightEye);
       gl.uniform4f(pucker, ...warp.pucker);
       gl.uniform4f(angry, ...warp.angry);
+      const contacts = pokes.update(frame.perception.hands, frame.perception.timestampMs, frame.perception.sourceSize, {
+        ...options, pokeByApproach: trigger(POKE_TRIGGERS[0]), pokeByDwell: trigger(POKE_TRIGGERS[1]),
+      });
+      const bulges = [warp.jaw, warp.pucker, warp.leftEye, warp.rightEye, warp.angry];
+      const mouth = warp.mouthSample;
+      const seed = mouth && projectOnBase(mouth, baseMap);
+      const faceMap = (point: Point) => glassSample(point, barrelFocus, baseSlope, bulges, [], scale, blend);
+      const unpressedMouth = mouth && seed && locateSample(faceMap, mouth, seed);
+      const renderPress = trigger(POKE_TRIGGERS[2]);
+      for (const release of contacts.released) {
+        releaseTimes.push(frame.elapsedMs / 1000);
+        const state = smoothing.get(release.slot);
+        if (state && renderPress) {
+          press({ x: state.x.value, y: state.y.value }, state.radius.value, options.pokeReleaseWaveDepth);
+        }
+        smoothing.delete(release.slot);
+      }
+      let visiblePokes = 0, peakPokeStrength = 0;
+      let firstFingertip: Point | null = null;
+      const pressLobes: SurfaceLobe[] = [];
+      pokeUniforms.forEach((location, i) => {
+        const poke = renderPress ? contacts.held.find(contact => contact.slot === i) : undefined;
+        if (!poke) {
+          smoothing.delete(i);
+          gl.uniform4f(location, ...EMPTY_LOBE);
+          return;
+        }
+        const sample = cameraPointInGlass(poke.point, stage, scale, inner);
+        const tip = sample && projectOnBase(sample, baseMap);
+        const jointSample = cameraPointInGlass(poke.joint, stage, scale, inner);
+        const joint = jointSample && projectOnBase(jointSample, baseMap);
+        if (!tip) {
+          gl.uniform4f(location, ...EMPTY_LOBE);
+          return;
+        }
+        const dx = tip.x - (joint?.x ?? tip.x), dy = tip.y - (joint?.y ?? tip.y);
+        const directionLength = Math.hypot(dx, dy);
+        const radius = pressRidgeRadius(poke.radius);
+        let state = smoothing.get(i);
+        const direction = directionLength > radius * HAND_POKE.minProjectedDirection
+          ? { x: dx / directionLength, y: dy / directionLength }
+          : state?.direction ?? { x: 0, y: 0 };
+        const offset = radius * options.pokeCenterOffset;
+        const x = tip.x + direction.x * offset, y = tip.y + direction.y * offset;
+        if (!state) {
+          state = { x: new CriticalSpring(x), y: new CriticalSpring(y), tipX: new CriticalSpring(tip.x),
+            tipY: new CriticalSpring(tip.y), radius: new CriticalSpring(radius),
+            strength: new CriticalSpring(poke.strength), direction };
+          smoothing.set(i, state);
+        }
+        state.direction = direction;
+        const dt = frame.deltaMs, timeConstant = options.pokeSmoothingMs;
+        const lobe: SurfaceLobe = [
+          state.x.update(x, dt, timeConstant), state.y.update(y, dt, timeConstant),
+          state.radius.update(radius, dt, timeConstant), state.strength.update(poke.strength, dt, timeConstant),
+        ];
+        gl.uniform4f(location, ...lobe);
+        pressLobes.push(lobe);
+        const smoothedTip = { x: state.tipX.update(tip.x, dt, timeConstant), y: state.tipY.update(tip.y, dt, timeConstant) };
+        firstFingertip ??= smoothedTip;
+        visiblePokes++;
+        peakPokeStrength = Math.max(peakPokeStrength, lobe[3]);
+      });
       const heights = field.advance(frame.deltaMs, options);
       if (heights) {
+        heightData = heights;
         gl.activeTexture(gl.TEXTURE1);
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, field.resolution, field.resolution, gl.RED, gl.FLOAT, heights);
         gl.activeTexture(gl.TEXTURE0);
@@ -148,7 +239,37 @@ export function createFisheyeEffect(resources: ResourceScope) {
       gl.uniform1f(waveRefraction, field.active ? options.waveRefraction : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       frame.context.drawImage(surface, 0, 0, stage.width, stage.height);
-      return warp.diagnostics;
+      const wave = field.active && options.waveRefraction > 0 ? (point: Point): Point => {
+        const step = 2 / (field.resolution - 1), k = options.waveRefraction / (2 * step);
+        return {
+          x: (waveSample({ x: point.x + step, y: point.y }) - waveSample({ x: point.x - step, y: point.y })) * k,
+          y: (waveSample({ x: point.x, y: point.y + step }) - waveSample({ x: point.x, y: point.y - step })) * k,
+        };
+      } : undefined;
+      const totalMap = (point: Point) => glassSample(point, barrelFocus, baseSlope, bulges, pressLobes, scale, blend, wave);
+      const magnification = mouth && seed ? sampleMagnification(totalMap, mouth, unpressedMouth ?? seed, scale) : null;
+      const mouthSamples = interiorSamples(warp.mouthOutline);
+      let regionalSum = 0, regionalCount = 0;
+      for (const sample of mouthSamples) {
+        const basePoint = projectOnBase(sample, baseMap);
+        if (!basePoint) continue;
+        const value = sampleMagnification(totalMap, sample, basePoint, scale);
+        if (value !== null) { regionalSum += value; regionalCount++; }
+      }
+      let fingertipMagnification: number | null = null;
+      if (firstFingertip) {
+        const point = firstFingertip;
+        const withoutPress = (at: Point) => glassSample(at, barrelFocus, baseSlope, bulges, [], scale, blend, wave);
+        const base = magnificationAt(withoutPress, point, scale);
+        const pressed = magnificationAt(totalMap, point, scale);
+        if (base !== null && pressed !== null) fingertipMagnification = pressed / base;
+      }
+      return { ...warp.diagnostics, 'Mouth center magnification (×)': magnification,
+        'Mouth area mean magnification (×)': regionalCount >= 2 ? regionalSum / regionalCount : null,
+        'Fingertip center magnification (× vs. no press)': fingertipMagnification,
+        'Pointing hands': contacts.pointing, 'Held pokes': visiblePokes,
+        'Held poke strength': peakPokeStrength,
+        'Poke release times (s)': releaseTimes.length ? releaseTimes.map(time => time.toFixed(2)).join(', ') : null };
     },
   };
 }

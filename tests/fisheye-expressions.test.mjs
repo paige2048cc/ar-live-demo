@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { calculateStage } from '../src/shared/stage.ts';
-import { FACE_EXPRESSION_WARP, FISHEYE_PARAMETERS } from '../src/gifts/fisheye/config.ts';
+import { FACE_EXPRESSION_WARP, FISHEYE_PARAMETERS, SURFACE } from '../src/gifts/fisheye/config.ts';
 import { FisheyeExpressions } from '../src/gifts/fisheye/expressions.ts';
 
 const options = Object.fromEntries(FISHEYE_PARAMETERS.map(parameter => [parameter.id, parameter.default]));
@@ -23,7 +23,7 @@ test('calibrated relative coefficients drive the correct anatomical regions and 
   const neutral = update(warp, scores, 1000, false);
   assert.ok(Object.values(neutral.diagnostics).every(value => value === 0));
   const active = update(warp, scores);
-  assert.ok(Math.abs(active.jaw[3] - 0.5 * options.jawBulge) < 0.001);
+  assert.ok(Math.abs(active.jaw[3] - 0.5 * options.jawBulge * SURFACE.expressionGain) < 0.001);
   assert.ok(active.leftEye[0] > 0 && active.rightEye[0] < 0);
   assert.ok(active.leftEye[3] > active.rightEye[3] && active.rightEye[3] > 0);
   assert.ok(active.pucker[3] > 0 && active.angry[3] < 0);
@@ -33,7 +33,7 @@ test('calibrated relative coefficients drive the correct anatomical regions and 
 test('expression springs begin gradually, overshoot, and release when the face is lost', () => {
   const warp = new FisheyeExpressions();
   const scores = { jawOpen: 0.8 };
-  const target = scores.jawOpen * options.jawBulge;
+  const target = scores.jawOpen * options.jawBulge * SURFACE.expressionGain;
   const first = update(warp, scores, 1000 / 60);
   assert.ok(first.jaw[3] > 0 && first.jaw[3] < target / 2);
   const values = Array.from({ length: 50 }, () => update(warp, scores, 1000 / 60).jaw[3]);

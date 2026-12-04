@@ -20,7 +20,7 @@ export default defineGift({
   onFrame(frame, effect, context) {
     const amounts = effect.draw(frame, context.parameters);
     if (amounts) context.setDiagnostics(Object.fromEntries(
-      Object.entries(amounts).map(([name, amount]) => [name, Number(amount.toFixed(3))]),
+      Object.entries(amounts).map(([name, amount]) => [name, typeof amount === 'number' ? Number(amount.toFixed(3)) : amount]),
     ));
   },
   onDebugAction(effect, context) {

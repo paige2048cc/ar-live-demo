@@ -28,9 +28,32 @@ const settings = [
   { id: 'angryRadius', label: 'Angry face radius', default: 0.67, min: 0.35, max: 1, step: 0.01 },
   { id: 'expressionHz', label: 'Expression spring frequency (Hz)', default: 3.6, min: 1, max: 8, step: 0.1 },
   { id: 'expressionDamping', label: 'Expression spring damping', default: 0.60, min: 0.37, max: 0.95, step: 0.01 },
+  { id: 'pokeDwellMs', label: 'Poke still time (ms)', default: 150, min: 80, max: 600, step: 10 },
+  { id: 'pokeDwellRadius', label: 'Poke still tolerance (palm lengths)', default: 0.21, min: 0.04, max: 0.35, step: 0.01 },
+  { id: 'pokeApproachMs', label: 'Poke approach window (ms)', default: 220, min: 100, max: 440, step: 10 },
+  { id: 'pokeApproachGrowth', label: 'Poke palm growth threshold', default: 0.10, min: 0.06, max: 0.4, step: 0.01 },
+  { id: 'pokeSmoothingMs', label: 'Poke spring time constant (ms)', default: 120, min: 30, max: 350, step: 5 },
+  { id: 'pokeReleaseMs', label: 'Poke release confirmation (ms)', default: 280, min: 120, max: 500, step: 10 },
+  { id: 'pokeLostMs', label: 'Poke tracking grace (ms)', default: 1100, min: 400, max: 1800, step: 10 },
+  { id: 'pokeFarPalm', label: 'Poke far palm size', default: 0.10, min: 0.04, max: 0.17, step: 0.01 },
+  { id: 'pokeNearPalm', label: 'Poke near palm size', default: 0.32, min: 0.19, max: 0.60, step: 0.01 },
+  { id: 'pokeRadius', label: 'Poke lens radius', default: 0.19, min: 0.10, max: 0.36, step: 0.005 },
+  { id: 'pokeRadiusGrowth', label: 'Poke lens radius growth', default: 0.17, min: 0, max: 0.34, step: 0.01 },
+  { id: 'pokeMagnification', label: 'Poke lens strength', default: 0.50, min: 0.10, max: 0.74, step: 0.01 },
+  { id: 'pokeMagnificationGrowth', label: 'Poke lens strength growth', default: 0.36, min: 0, max: 0.52, step: 0.01 },
+  { id: 'pokeCenterOffset', label: 'Poke center offset', default: 0.35, min: 0, max: 0.8, step: 0.01 },
+  { id: 'pokeReleaseWaveDepth', label: 'Poke release wave depth', default: 0.15, min: 0, max: 0.45, step: 0.01 },
 ] as const;
 
-export const FISHEYE_PARAMETERS = settings.map(setting => ({ ...setting, kind: 'number' as const })) satisfies readonly GiftParameter[];
+export const FISHEYE_NUMERIC_PARAMETERS = settings.map(setting => ({ ...setting, kind: 'number' as const }));
+
+export const POKE_TRIGGERS = [
+  { id: 'pokeByApproach', label: 'Poke on approach', kind: 'boolean', default: true },
+  { id: 'pokeByDwell', label: 'Poke on still fingertip', kind: 'boolean', default: true },
+  { id: 'pokeDeformation', label: 'Finger press deformation', kind: 'boolean', default: true },
+] as const satisfies readonly GiftParameter[];
+
+export const FISHEYE_PARAMETERS = [...FISHEYE_NUMERIC_PARAMETERS, ...POKE_TRIGGERS] satisfies readonly GiftParameter[];
 export type FisheyeParameter = typeof settings[number]['id'];
 
 const defaults = new Map(settings.map(({ id, default: value }) => [id, value]));
@@ -52,16 +75,15 @@ export const HEIGHT_FIELD = {
   stepMs: 1000 / 120,
   maxStepsPerFrame: 8,
   restThreshold: 0.0001,
-  edgeFadeStart: 0.82,
 } as const;
 
 
 // Landmark indices use MediaPipe's anatomical left/right. Positions stay in
 // original-camera coordinates until projection into the shader's source space.
 export const FACE_EXPRESSION_WARP = {
-  edgeFadeStart: 0.82,
   restThreshold: 0.0001,
   mouth: [13, 14, 61, 291],
+  mouthOutline: [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185],
   lips: [13, 14],
   leftEye: [362, 263, 386, 374],
   rightEye: [33, 133, 159, 145],
@@ -70,4 +92,37 @@ export const FACE_EXPRESSION_WARP = {
   verticalPair: [10, 152],
   verticalWidthRatio: 0.78,
   browToEye: 0.68,
+} as const;
+
+
+export const HAND_POKE = {
+  index: [5, 6, 7, 8],
+  foldedFingers: [[9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]],
+  thumb: [1, 2, 3, 4],
+  indexReach: 0.81,
+  releaseReach: 0.69,
+  releaseTipMotion: 0.27,
+  releaseMaxSampleGapMs: 240,
+  curledFingerCosine: 0.85,
+  thumbBendCosine: 0.66,
+  tuckedThumbPalmRatio: 0.94,
+  handednessPenalty: 0.24,
+  maxTrackDistance: 0.45,
+  maxLensStrength: 0.92,
+  minProjectedDirection: 0.05,
+} as const;
+
+
+export const SURFACE = {
+  baseTilt: 0.42,
+  maxBaseSlope: 0.72,
+  expressionGain: 0.65,
+  pressGain: 0.39,
+  dentCoreRatio: 0.55,
+  dentDepth: 0.026,
+  pressShear: 0.14,
+  defaultRidgeRadius: 0.64,
+  mouthSampleGrid: 5,
+  diagnosticStep: 0.0005,
+  inverseIterations: 14,
 } as const;
