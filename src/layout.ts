@@ -1,6 +1,7 @@
 import { DESKTOP_PHONE_ASPECT_RATIO } from './config.ts';
 import { events } from './events.ts';
 import { GIFTS } from './gifts.ts';
+import { howToPlayMarkup } from './xray-credits.ts';
 import { icon, feedMarkup, roomMarkup, giftPanelMarkup, commentMarkup } from './room-ui.ts';
 import type { Size } from './crop.ts';
 import type { PerceptionResult } from './vision.ts';
@@ -20,7 +21,7 @@ function viewMarkup(role: 'audience' | 'host'): string {
 export function createCameraLayout(root: HTMLElement, onRoomEntered?: (enteredAt: number) => void) {
   const mobile = window.matchMedia('(max-width: 900px), (hover: none) and (pointer: coarse)');
   root.style.setProperty('--phone-ratio', String(DESKTOP_PHONE_ASPECT_RATIO));
-  root.innerHTML = `<header class="page-header"><a class="wordmark" href="/" aria-label="AR LIVE home">AR LIVE <span>DEMO</span></a><span>One camera. Two perspectives.</span></header><section class="workspace" aria-labelledby="page-title"><aside class="setup"><div class="intro"><h1 id="page-title">LIVE studio</h1><p>Preview the same scene from both sides of the room.</p></div><div class="actions"><button class="button" id="start" type="button">Start camera</button><button class="button button-secondary" id="stop" type="button" hidden>Stop camera</button><p class="permission-note">Camera only. No microphone.<br>Your video stays in this browser.</p></div><p id="loading-progress" role="status" hidden>Waiting for your camera…</p><details class="preview-tools" id="preview-tools" hidden><summary aria-label="Preview controls">${icon('room-icon-chevron-down',16)}<span>Preview controls</span></summary><div class="tracking-controls"><label><input type="checkbox" id="landmarks" checked> Show landmarks</label><label><input type="checkbox" id="debug"> Debug panel</label></div></details><p class="notice" id="error" role="alert" hidden></p></aside><div class="view-grid">${viewMarkup('audience')}${viewMarkup('host')}</div></section><div class="rotate-message" role="status" hidden>Please rotate to portrait</div><footer class="page-footer">AR LIVE Demo · Camera and tracking stay on your device</footer>${giftPanelMarkup()}`;
+  root.innerHTML = `<header class="page-header"><a class="wordmark" href="/" aria-label="AR LIVE home">AR LIVE <span>DEMO</span></a><span>One camera. Two perspectives.</span></header><section class="workspace" aria-labelledby="page-title"><aside class="setup"><div class="intro"><h1 id="page-title">LIVE studio</h1><p>Preview the same scene from both sides of the room.</p></div><div class="actions"><button class="button" id="start" type="button">Start camera</button><button class="button button-secondary" id="stop" type="button" hidden>Stop camera</button><p class="permission-note">Camera only. No microphone.<br>Your video stays in this browser.</p></div><p id="loading-progress" role="status" hidden>Waiting for your camera…</p><details class="preview-tools" id="preview-tools" hidden><summary aria-label="Preview controls">${icon('room-icon-chevron-down',16)}<span>Preview controls</span></summary><div class="tracking-controls"><label><input type="checkbox" id="landmarks" checked> Show landmarks</label><label><input type="checkbox" id="debug"> Debug panel</label></div></details><button type="button" class="how-trigger" data-open-how aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><p class="notice" id="error" role="alert" hidden></p></aside><div class="view-grid">${viewMarkup('audience')}${viewMarkup('host')}</div></section><div class="rotate-message" role="status" hidden>Please rotate to portrait</div><footer class="page-footer">AR LIVE Demo · Camera and tracking stay on your device</footer>${giftPanelMarkup()}${howToPlayMarkup()}`;
   function element<T extends HTMLElement>(selector: string): T {
     const node = root.querySelector<T>(selector);
     if (!node) throw new Error(`Missing interface element: ${selector}`);
@@ -33,6 +34,14 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered?: (enteredAt
   const hostViewport = element('[data-viewport="host"]'), audienceViewport = element('[data-viewport="audience"]');
   const hudContainers = [...root.querySelectorAll<HTMLElement>('[data-hud]')];
   const dialog = element<HTMLDialogElement>('#gift-dialog');
+  const howDialog = element<HTMLDialogElement>('#how-dialog');
+  const closeHow = (): void => { if (howDialog.open) howDialog.close(); };
+  element('[data-close-how]').addEventListener('click', closeHow);
+  howDialog.addEventListener('click', event => {
+    if (event.target !== howDialog) return;
+    const box = howDialog.getBoundingClientRect();
+    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closeHow();
+  });
   let active = false, entered = false, giftSource: 'audience' | 'mobile' = 'mobile', selected: string | null = null;
   let commentIndex = 3;
   let noticeTimer: ReturnType<typeof window.setTimeout> | undefined;
@@ -72,7 +81,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered?: (enteredAt
   const rotateMessage = element('.rotate-message');
   const viewportChanged = (): void => {
     rotateMessage.hidden = !mobile.matches || window.innerWidth <= window.innerHeight;
-    if (!rotateMessage.hidden) closePanel();
+    if (!rotateMessage.hidden) { closePanel(); closeHow(); }
     positionPanel();
     for (const listener of viewportListeners) listener();
   };
@@ -104,6 +113,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered?: (enteredAt
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest<HTMLButtonElement>('button');
     if (!button || !root.contains(button)) return;
+    if (button.hasAttribute('data-open-how')) { positionPanel(); if (!howDialog.open) howDialog.showModal(); }
     if (button.hasAttribute('data-start-camera')) start.click();
     if (button.hasAttribute('data-end')) stop.click();
     if (button.hasAttribute('data-enter')) setEntered(true);
@@ -167,5 +177,5 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered?: (enteredAt
   setState('idle'); setEntered(false);
   return { start, stop, views, hudContainers, landmarks, debug, getViewportSize,
     onViewportChange(listener: () => void): () => void { viewportListeners.add(listener); return () => viewportListeners.delete(listener); }, setState, setProgress, setTracking,
-    dispose(): void { closePanel(); window.clearTimeout(noticeTimer); unsubscribeGift(); window.clearInterval(commentsTimer); root.removeEventListener('click', clicked); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); viewportListeners.clear(); } };
+    dispose(): void { closePanel(); closeHow(); window.clearTimeout(noticeTimer); unsubscribeGift(); window.clearInterval(commentsTimer); root.removeEventListener('click', clicked); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); viewportListeners.clear(); } };
 }

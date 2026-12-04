@@ -125,3 +125,19 @@ figcaption { margin-top:10px; display:flex; justify-content:space-between; gap:4
 @media (max-width:900px), (hover:none) and (pointer:coarse) {
   .gift-grid { max-height:calc(338 * var(--u)); }
 }
+
+.how-trigger { display:inline-flex; align-items:center; gap:6px; margin-top:18px; border:0; padding:8px 0; color:var(--color-text-2); background:none; font-size:12px; }
+.how-trigger b { display:none; }
+.how-dialog { position:fixed; inset:auto auto var(--sheet-bottom,0px) var(--sheet-left,0px); width:var(--sheet-width,393px); max-width:calc(100% - var(--safe-left) - var(--safe-right)); max-height:calc(100dvh - var(--safe-top) - 24px); overflow:auto; margin:0; padding:20px 20px max(20px,var(--safe-bottom)); border:0; border-radius:12px 12px 0 0; background:#232323; color:white; font-size:13px; line-height:1.6; }
+.how-dialog::backdrop { background:#0005; }
+.how-dialog header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.how-dialog h2 { margin:0; font-size:20px; font-weight:600; }
+.how-dialog h3 { margin:20px 0 0; font-size:14px; font-weight:600; }
+.how-dialog p { overflow-wrap:anywhere; color:#ffffffbf; }
+.how-dialog a { color:#9ce9f0; }
+.how-dialog button { min-height:44px; padding:8px; border:0; border-radius:6px; background:#ffffff14; color:white; font-size:12px; }
+@media (max-width:900px), (hover:none) and (pointer:coarse) {
+  .how-trigger { display:grid; place-items:center; width:36px; height:36px; margin-top:8px; padding:0; border:1px solid #ffffff40; border-radius:50%; color:white; background:#0007; }
+  .how-trigger span { display:none; }.how-trigger b { display:block; font-size:16px; font-weight:500; }
+  .how-dialog { padding-left:calc(20px + var(--safe-left)); padding-right:calc(20px + var(--safe-right)); }
+}

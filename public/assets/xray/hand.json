@@ -1,0 +1,1287 @@
+{
+  "schemaVersion": 1,
+  "binary": "hand.bin",
+  "byteOrder": "little-endian",
+  "binaryByteLength": 102878,
+  "binarySha256": "929873181b15cc4685c24486932dcc699c35154152224ffb9e8959dcbd1f3c71",
+  "source": {
+    "database": "BodyParts3D",
+    "release": "4.0",
+    "variant": "PART-OF, 99% polygon reduction",
+    "files": [
+      {
+        "file": "partof_BP3D_4.0_obj_99.zip",
+        "url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/partof_BP3D_4.0_obj_99.zip",
+        "sha256": "1fba9424c85fafa28ccebf939fd4a6b36cce216f51ae5936f790b0419cccee11"
+      },
+      {
+        "file": "partof_parts_list_e.txt",
+        "url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/partof_parts_list_e.txt",
+        "sha256": "9224080557053e6f1322f1e13ab27f0ecde0db19bb3b505f0631afad230eeebd"
+      },
+      {
+        "file": "partof_element_parts.txt",
+        "url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/partof_element_parts.txt",
+        "sha256": "3f5f6df1028eb122b30de77c711597b6bb8e5541658e5985859fd228adbf88ea"
+      }
+    ]
+  },
+  "license": {
+    "spdx": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "databaseLicenseUrl": "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html",
+    "attribution": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International",
+    "changes": "Meshes simplified, merged where applicable, and realigned to normalized local coordinates."
+  },
+  "structure": {
+    "sourceHand": "Right",
+    "articulatedSegments": 15,
+    "phalanges": 14,
+    "palmParts": 12,
+    "thumbMetacarpalInPalm": false
+  },
+  "coordinateSystem": {
+    "matrices": "column-major localToSource, source OBJ units",
+    "bones": "right-handed; +X proximal to distal, proximal end plane x=0, distal end plane x=1; +Y projected index-to-little knuckle direction",
+    "palm": "origin wrist; +X index-to-little MCP, +Y toward fingers orthogonal to X, +Z=X cross Y; unit wrist-to-middle MCP length",
+    "leftHand": {
+      "method": "Reflect local geometry Z, reverse triangle winding and recompute normals. Do not mirror stage or camera X.",
+      "reflection": [
+        1,
+        1,
+        -1
+      ]
+    },
+    "normals": "Compute smooth vertex normals from indexed triangles once at mode initialization."
+  },
+  "referenceJointsInPalmSpace": {
+    "0": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "1": [
+      -0.292257437,
+      0.136232071,
+      -0.124525486
+    ],
+    "2": [
+      -0.677754507,
+      0.435988642,
+      -0.311116449
+    ],
+    "3": [
+      -0.820635249,
+      0.724184693,
+      -0.362626146
+    ],
+    "4": [
+      -0.971889647,
+      0.949639908,
+      -0.431269388
+    ],
+    "5": [
+      -0.606423229,
+      0.891531606,
+      0.0
+    ],
+    "6": [
+      -0.807474612,
+      1.269235889,
+      -0.070266959
+    ],
+    "7": [
+      -0.899094036,
+      1.460459064,
+      -0.235786436
+    ],
+    "8": [
+      -0.943158695,
+      1.629282124,
+      -0.363233965
+    ],
+    "9": [
+      -0.383931374,
+      0.922866074,
+      0.030247474
+    ],
+    "10": [
+      -0.509021708,
+      1.38818643,
+      -0.058158117
+    ],
+    "11": [
+      -0.587527886,
+      1.661980452,
+      -0.231983254
+    ],
+    "12": [
+      -0.617504182,
+      1.82266521,
+      -0.360082469
+    ],
+    "13": [
+      -0.155271024,
+      0.919076454,
+      0.020234209
+    ],
+    "14": [
+      -0.213372913,
+      1.363726533,
+      -0.060481235
+    ],
+    "15": [
+      -0.271082104,
+      1.652088436,
+      -0.198771353
+    ],
+    "16": [
+      -0.289487455,
+      1.768142077,
+      -0.334907103
+    ],
+    "17": [
+      0.065241437,
+      0.891531606,
+      0.0
+    ],
+    "18": [
+      0.035774848,
+      1.264429013,
+      -0.034487143
+    ],
+    "19": [
+      0.030124538,
+      1.493460996,
+      -0.102718808
+    ],
+    "20": [
+      0.035177188,
+      1.655016138,
+      -0.186149935
+    ]
+  },
+  "meshes": [
+    {
+      "id": "palm",
+      "vertexCount": 2325,
+      "triangleCount": 4602,
+      "positions": {
+        "byteOffset": 0,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 27900,
+        "componentType": "uint16",
+        "count": 13806
+      },
+      "bounds": {
+        "min": [
+          -0.6536335349082947,
+          -0.06750231236219406,
+          -0.19593124091625214
+        ],
+        "max": [
+          0.18334470689296722,
+          0.9492306709289551,
+          0.1355198174715042
+        ]
+      },
+      "localToSource": [
+        85.898575864,
+        -7.93507775,
+        20.303106705,
+        0.0,
+        16.707756752,
+        -29.04979493,
+        -82.04088746,
+        0.0,
+        14.00115942,
+        83.348010726,
+        -26.6612749,
+        0.0,
+        -249.948660714,
+        -116.891428571,
+        806.968116071,
+        1.0
+      ],
+      "kind": "palm",
+      "anchors": {
+        "0": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "5": [
+          -0.606423229,
+          0.891531606,
+          0.0
+        ],
+        "17": [
+          0.065241437,
+          0.891531606,
+          0.0
+        ]
+      },
+      "sourceComponents": [
+        {
+          "conceptId": "FMA24435",
+          "representationId": "BP9926",
+          "name": "right scaphoid",
+          "elements": [
+            "FJ3383.obj"
+          ],
+          "sourceVertexCount": 163,
+          "vertexCount": 143,
+          "vertexOffset": 0,
+          "triangleOffset": 0,
+          "triangleCount": 282
+        },
+        {
+          "conceptId": "FMA24437",
+          "representationId": "BP10233",
+          "name": "right lunate",
+          "elements": [
+            "FJ3374.obj"
+          ],
+          "sourceVertexCount": 168,
+          "vertexCount": 147,
+          "vertexOffset": 143,
+          "triangleOffset": 282,
+          "triangleCount": 290
+        },
+        {
+          "conceptId": "FMA24439",
+          "representationId": "BP9704",
+          "name": "right triquetral",
+          "elements": [
+            "FJ3390.obj"
+          ],
+          "sourceVertexCount": 87,
+          "vertexCount": 76,
+          "vertexOffset": 290,
+          "triangleOffset": 572,
+          "triangleCount": 148
+        },
+        {
+          "conceptId": "FMA24441",
+          "representationId": "BP9957",
+          "name": "right pisiform",
+          "elements": [
+            "FJ3382.obj"
+          ],
+          "sourceVertexCount": 97,
+          "vertexCount": 85,
+          "vertexOffset": 366,
+          "triangleOffset": 720,
+          "triangleCount": 166
+        },
+        {
+          "conceptId": "FMA24443",
+          "representationId": "BP9841",
+          "name": "right trapezium",
+          "elements": [
+            "FJ3388.obj"
+          ],
+          "sourceVertexCount": 219,
+          "vertexCount": 192,
+          "vertexOffset": 451,
+          "triangleOffset": 886,
+          "triangleCount": 380
+        },
+        {
+          "conceptId": "FMA23725",
+          "representationId": "BP9408",
+          "name": "right trapezoid",
+          "elements": [
+            "FJ3389.obj"
+          ],
+          "sourceVertexCount": 182,
+          "vertexCount": 160,
+          "vertexOffset": 643,
+          "triangleOffset": 1266,
+          "triangleCount": 316
+        },
+        {
+          "conceptId": "FMA24446",
+          "representationId": "BP9824",
+          "name": "right capitate",
+          "elements": [
+            "FJ3361.obj"
+          ],
+          "sourceVertexCount": 216,
+          "vertexCount": 190,
+          "vertexOffset": 803,
+          "triangleOffset": 1582,
+          "triangleCount": 376
+        },
+        {
+          "conceptId": "FMA24448",
+          "representationId": "BP10220",
+          "name": "right hamate",
+          "elements": [
+            "FJ3367.obj"
+          ],
+          "sourceVertexCount": 263,
+          "vertexCount": 231,
+          "vertexOffset": 993,
+          "triangleOffset": 1958,
+          "triangleCount": 458
+        },
+        {
+          "conceptId": "FMA24466",
+          "representationId": "BP9671",
+          "name": "right second metacarpal bone",
+          "elements": [
+            "FJ3352.obj"
+          ],
+          "sourceVertexCount": 376,
+          "vertexCount": 330,
+          "vertexOffset": 1224,
+          "triangleOffset": 2416,
+          "triangleCount": 656
+        },
+        {
+          "conceptId": "FMA24468",
+          "representationId": "BP9877",
+          "name": "right third metacarpal bone",
+          "elements": [
+            "FJ3354.obj"
+          ],
+          "sourceVertexCount": 353,
+          "vertexCount": 310,
+          "vertexOffset": 1554,
+          "triangleOffset": 3072,
+          "triangleCount": 616
+        },
+        {
+          "conceptId": "FMA24470",
+          "representationId": "BP9775",
+          "name": "right fourth metacarpal bone",
+          "elements": [
+            "FJ3356.obj"
+          ],
+          "sourceVertexCount": 270,
+          "vertexCount": 237,
+          "vertexOffset": 1864,
+          "triangleOffset": 3688,
+          "triangleCount": 470
+        },
+        {
+          "conceptId": "FMA24472",
+          "representationId": "BP10056",
+          "name": "right fifth metacarpal bone",
+          "elements": [
+            "FJ3358.obj"
+          ],
+          "sourceVertexCount": 255,
+          "vertexCount": 224,
+          "vertexOffset": 2101,
+          "triangleOffset": 4158,
+          "triangleCount": 444
+        }
+      ]
+    },
+    {
+      "id": "thumb-1",
+      "vertexCount": 250,
+      "triangleCount": 496,
+      "positions": {
+        "byteOffset": 55512,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 58512,
+        "componentType": "uint16",
+        "count": 1488
+      },
+      "bounds": {
+        "min": [
+          0.0,
+          -0.1809120923280716,
+          -0.12838660180568695
+        ],
+        "max": [
+          1.0,
+          0.12388143688440323,
+          0.1758338063955307
+        ]
+      },
+      "localToSource": [
+        -29.760744046,
+        -19.223989682,
+        -31.366498448,
+        0.0,
+        35.805097866,
+        -24.403141942,
+        -19.015849194,
+        0.0,
+        -8.450678731,
+        -35.693777811,
+        29.894165734,
+        0.0,
+        -274.826831835,
+        -128.700402157,
+        793.358435763,
+        1.0
+      ],
+      "kind": "metacarpal",
+      "joints": [
+        1,
+        2
+      ],
+      "source": {
+        "conceptId": "FMA24464",
+        "representationId": "BP9833",
+        "name": "right first metacarpal bone",
+        "elements": [
+          "FJ3350.obj"
+        ]
+      },
+      "sourceVertexCount": 285,
+      "sourceLength": 47.319350063
+    },
+    {
+      "id": "thumb-2",
+      "vertexCount": 143,
+      "triangleCount": 277,
+      "positions": {
+        "byteOffset": 61488,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 63204,
+        "componentType": "uint16",
+        "count": 831
+      },
+      "bounds": {
+        "min": [
+          0.0,
+          -0.18960703909397125,
+          -0.3006865382194519
+        ],
+        "max": [
+          1.0,
+          0.21529905498027802,
+          0.13785506784915924
+        ]
+      },
+      "localToSource": [
+        -11.677039002,
+        -12.575134938,
+        -26.28181515,
+        0.0,
+        28.751544322,
+        -9.554127084,
+        -8.202951961,
+        0.0,
+        -4.713440926,
+        -27.125738757,
+        15.073116389,
+        0.0,
+        -304.755387525,
+        -149.619785128,
+        765.304971701,
+        1.0
+      ],
+      "kind": "phalanx",
+      "joints": [
+        2,
+        3
+      ],
+      "source": {
+        "conceptId": "FMA24450",
+        "representationId": "BP9557",
+        "name": "proximal phalanx of right thumb",
+        "elements": [
+          "FJ3327.obj"
+        ]
+      },
+      "sourceVertexCount": 163,
+      "sourceLength": 31.388231332
+    },
+    {
+      "id": "thumb-3",
+      "vertexCount": 107,
+      "triangleCount": 210,
+      "positions": {
+        "byteOffset": 64868,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 66152,
+        "componentType": "uint16",
+        "count": 630
+      },
+      "bounds": {
+        "min": [
+          0.0,
+          -0.22181904315948486,
+          -0.3098788261413574
+        ],
+        "max": [
+          1.0,
+          0.1418396681547165,
+          0.19773992896080017
+        ]
+      },
+      "localToSource": [
+        -9.896721329,
+        -10.857194221,
+        -20.016197747,
+        0.0,
+        22.422663703,
+        -8.450317579,
+        -6.502939099,
+        0.0,
+        -3.968751825,
+        -20.668463854,
+        13.173288978,
+        0.0,
+        -312.8852031,
+        -162.310601528,
+        740.648809012,
+        1.0
+      ],
+      "kind": "phalanx",
+      "joints": [
+        3,
+        4
+      ],
+      "source": {
+        "conceptId": "FMA24459",
+        "representationId": "BP9772",
+        "name": "distal phalanx of right thumb",
+        "elements": [
+          "FJ3198.obj"
+        ]
+      },
+      "sourceVertexCount": 122,
+      "sourceLength": 24.828852806
+    },
+    {
+      "id": "index-1",
+      "vertexCount": 171,
+      "triangleCount": 338,
+      "positions": {
+        "byteOffset": 67412,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 69464,
+        "componentType": "uint16",
+        "count": 1014
+      },
+      "bounds": {
+        "min": [
+          -0.0,
+          -0.19685901701450348,
+          -0.14678119122982025
+        ],
+        "max": [
+          1.0,
+          0.19836227595806122,
+          0.1535613238811493
+        ]
+      },
+      "localToSource": [
+        -11.937178122,
+        -16.76491396,
+        -34.409984795,
+        0.0,
+        37.807430734,
+        -10.791380485,
+        -7.858110699,
+        0.0,
+        -5.975581562,
+        -34.786339019,
+        19.021268566,
+        0.0,
+        -287.604359573,
+        -137.901916616,
+        721.661509952,
+        1.0
+      ],
+      "kind": "phalanx",
+      "joints": [
+        5,
+        6
+      ],
+      "source": {
+        "conceptId": "FMA24451",
+        "representationId": "BP10051",
+        "name": "proximal phalanx of right index finger",
+        "elements": [
+          "FJ3322.obj"
+        ]
+      },
+      "sourceVertexCount": 195,
+      "sourceLength": 40.094957479
+    },
+    {
+      "id": "index-2",
+      "vertexCount": 117,
+      "triangleCount": 230,
+      "positions": {
+        "byteOffset": 71492,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 72896,
+        "componentType": "uint16",
+        "count": 690
+      },
+      "bounds": {
+        "min": [
+          0.0,
+          -0.19266152381896973,
+          -0.13315503299236298
+        ],
+        "max": [
+          1.0,
+          0.24968047440052032,
+          0.2211158573627472
+        ]
+      },
+      "localToSource": [
+        -6.968128905,
+        -17.981812125,
+        -16.270818148,
+        0.0,
+        23.713561681,
+        -8.59510093,
+        -0.656615074,
+        0.0,
+        -5.074651014,
+        -15.473156874,
+        19.273537412,
+        0.0,
+        -299.172970067,
+        -152.826348703,
+        687.941940502,
+        1.0
+      ],
+      "kind": "phalanx",
+      "joints": [
+        6,
+        7
+      ],
+      "source": {
+        "conceptId": "FMA24455",
+        "representationId": "BP9821",
+        "name": "middle phalanx of right index finger",
+        "elements": [
+          "FJ3303.obj"
+        ]
+      },
+      "sourceVertexCount": 134,
+      "sourceLength": 25.231724296
+    },
+    {
+      "id": "index-3",
+      "vertexCount": 94,
+      "triangleCount": 184,
+      "positions": {
+        "byteOffset": 74276,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 75404,
+        "componentType": "uint16",
+        "count": 552
+      },
+      "bounds": {
+        "min": [
+          -0.0,
+          -0.20887470245361328,
+          -0.2653350532054901
+        ],
+        "max": [
+          1.0,
+          0.2509704530239105,
+          0.09641128778457642
+        ]
+      },
+      "localToSource": [
+        -2.922391642,
+        -15.174918188,
+        -11.273688986,
+        0.0,
+        18.483698788,
+        -4.686745243,
+        1.5171936,
+        0.0,
+        -3.965738832,
+        -10.661653497,
+        15.379097454,
+        0.0,
+        -305.912356652,
+        -171.797034083,
+        675.088599861,
+        1.0
+      ],
+      "kind": "phalanx",
+      "joints": [
+        7,
+        8
+      ],
+      "source": {
+        "conceptId": "FMA24460",
+        "representationId": "BP10064",
+        "name": "distal phalanx of right index finger",
+        "elements": [
+          "FJ3193.obj"
+        ]
+      },
+      "sourceVertexCount": 107,
+      "sourceLength": 19.128893807
+    },
+    {
+      "id": "middle-1",
+      "vertexCount": 203,
+      "triangleCount": 402,
+      "positions": {
+        "byteOffset": 76508,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 78944,
+        "componentType": "uint16",
+        "count": 1206
+      },
+      "bounds": {
+        "min": [
+          -0.0,
+          -0.16702401638031006,
+          -0.12953095138072968
+        ],
+        "max": [
+          1.0,
+          0.17901286482810974,
+          0.15383735299110413
+        ]
+      },
+      "localToSource": [
+        -5.995700232,
+        -23.801654358,
+        -37.631771202,
+        0.0,
+        43.922805291,
+        -9.396364707,
+        -1.054931714,
+        0.0,
+        -7.311369869,
+        -36.929757044,
+        24.522526186,
+        0.0,
+        -266.6863653,
+        -138.131757995,
+        722.584336146,
+        1.0
+      ],
+      "kind": "phalanx",
+      "joints": [
+        9,
+        10
+      ],
+      "source": {
+        "conceptId": "FMA24452",
+        "representationId": "BP10103",
+        "name": "proximal phalanx of right middle finger",
+        "elements": [
+          "FJ3325.obj"
+        ]
+      },
+      "sourceVertexCount": 231,
+      "sourceLength": 44.929025977
+    },
+    {
+      "id": "middle-2",
+      "vertexCount": 152,
+      "triangleCount": 300,
+      "positions": {
+        "byteOffset": 81356,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 83180,
+        "componentType": "uint16",
+        "count": 900
+      },
+      "bounds": {
+        "min": [
+          0.0,
+          -0.21218687295913696,
+          -0.0520189069211483
+        ],
+        "max": [
+          1.0,
+          0.19709117710590363,
+          0.2615012526512146
+        ]
+      },
+      "localToSource": [
+        -4.004507451,
+        -18.922284786,
+        -23.482607884,
+        0.0,
+        29.660350802,
+        -6.755496703,
+        0.385576284,
+        0.0,
+        -5.454294165,
+        -22.843647197,
+        19.337535323,
+        0.0,
+        -271.334978461,
+        -158.371596525,
+        684.587360224,
+        1.0
+      ],
+      "kind": "phalanx",
+      "joints": [
+        10,
+        11
+      ],
+      "source": {
+        "conceptId": "FMA24456",
+        "representationId": "BP10170",
+        "name": "middle phalanx of right middle finger",
+        "elements": [
+          "FJ3306.obj"
+        ]
+      },
+      "sourceVertexCount": 173,
+      "sourceLength": 30.422390019
+    },
+    {
+      "id": "middle-3",
+      "vertexCount": 78,
+      "triangleCount": 152,
+      "positions": {
+        "byteOffset": 84980,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 85916,
+        "componentType": "uint16",
+        "count": 456
+      },
+      "bounds": {
+        "min": [
+          0.0,
+          -0.24474091827869415,
+          -0.20184768736362457
+        ],
+        "max": [
+          1.0,
+          0.261311411857605,
+          0.16577939689159393
+        ]
+      },
+      "localToSource": [
+        -1.579422115,
+        -15.237213582,
+        -10.138110474,
+        0.0,
+        17.889676651,
+        -3.43250949,
+        2.371894579,
+        0.0,
+        -3.861791175,
+        -9.669215936,
+        15.134112728,
+        0.0,
+        -275.988149287,
+        -179.744509294,
+        664.696474095,
+        1.0
+      ],
+      "kind": "phalanx",
+      "joints": [
+        11,
+        12
+      ],
+      "source": {
+        "conceptId": "FMA24461",
+        "representationId": "BP9795",
+        "name": "distal phalanx of right middle finger",
+        "elements": [
+          "FJ3196.obj"
+        ]
+      },
+      "sourceVertexCount": 89,
+      "sourceLength": 18.369772344
+    },
+    {
+      "id": "ring-1",
+      "vertexCount": 167,
+      "triangleCount": 330,
+      "positions": {
+        "byteOffset": 86828,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 88832,
+        "componentType": "uint16",
+        "count": 990
+      },
+      "bounds": {
+        "min": [
+          -0.0,
+          -0.1487213671207428,
+          -0.1789519488811493
+        ],
+        "max": [
+          1.0,
+          0.17105786502361298,
+          0.09613872319459915
+        ]
+      },
+      "localToSource": [
+        -1.357591396,
+        -19.215946513,
+        -37.19238512,
+        0.0,
+        41.41480611,
+        -6.048197946,
+        1.613165265,
+        0.0,
+        -6.110642042,
+        -36.722416409,
+        19.196180678,
+        0.0,
+        -247.572242223,
+        -140.734677219,
+        727.91167255,
+        1.0
+      ],
+      "kind": "phalanx",
+      "joints": [
+        13,
+        14
+      ],
+      "source": {
+        "conceptId": "FMA24453",
+        "representationId": "BP9711",
+        "name": "proximal phalanx of right ring finger",
+        "elements": [
+          "FJ3326.obj"
+        ]
+      },
+      "sourceVertexCount": 190,
+      "sourceLength": 41.885190291
+    },
+    {
+      "id": "ring-2",
+      "vertexCount": 140,
+      "triangleCount": 276,
+      "positions": {
+        "byteOffset": 90812,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 92492,
+        "componentType": "uint16",
+        "count": 828
+      },
+      "bounds": {
+        "min": [
+          0.0,
+          -0.2411385029554367,
+          -0.15665283799171448
+        ],
+        "max": [
+          1.0,
+          0.1359178125858307,
+          0.13538327813148499
+        ]
+      },
+      "localToSource": [
+        -2.781220725,
+        -20.332694425,
+        -22.0597608,
+        0.0,
+        29.467916609,
+        -6.008736606,
+        1.823094333,
+        0.0,
+        -5.629689141,
+        -21.407085735,
+        20.440889862,
+        0.0,
+        -246.57021,
+        -159.813322755,
+        692.334660878,
+        1.0
+      ],
+      "kind": "phalanx",
+      "joints": [
+        14,
+        15
+      ],
+      "source": {
+        "conceptId": "FMA24457",
+        "representationId": "BP9777",
+        "name": "middle phalanx of right ring finger",
+        "elements": [
+          "FJ3292.obj"
+        ]
+      },
+      "sourceVertexCount": 160,
+      "sourceLength": 30.129498798
+    },
+    {
+      "id": "ring-3",
+      "vertexCount": 51,
+      "triangleCount": 98,
+      "positions": {
+        "byteOffset": 94148,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 94760,
+        "componentType": "uint16",
+        "count": 294
+      },
+      "bounds": {
+        "min": [
+          -0.0,
+          -0.2640228867530823,
+          -0.0678824856877327
+        ],
+        "max": [
+          1.0,
+          0.2575402855873108,
+          0.2712383568286896
+        ]
+      },
+      "localToSource": [
+        -1.453072734,
+        -14.687069029,
+        -6.053068533,
+        0.0,
+        15.490439672,
+        -2.657208361,
+        2.728841911,
+        0.0,
+        -3.520783163,
+        -5.629414069,
+        14.504304149,
+        0.0,
+        -248.8674875,
+        -178.985442271,
+        670.604646763,
+        1.0
+      ],
+      "kind": "phalanx",
+      "joints": [
+        15,
+        16
+      ],
+      "source": {
+        "conceptId": "FMA24462",
+        "representationId": "BP9506",
+        "name": "distal phalanx of right ring finger",
+        "elements": [
+          "FJ3197.obj"
+        ]
+      },
+      "sourceVertexCount": 58,
+      "sourceLength": 15.951835496
+    },
+    {
+      "id": "little-1",
+      "vertexCount": 139,
+      "triangleCount": 274,
+      "positions": {
+        "byteOffset": 95348,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 97016,
+        "componentType": "uint16",
+        "count": 822
+      },
+      "bounds": {
+        "min": [
+          -0.0,
+          -0.2272212654352188,
+          -0.18650390207767487
+        ],
+        "max": [
+          1.0,
+          0.16354455053806305,
+          0.08918050676584244
+        ]
+      },
+      "localToSource": [
+        4.202209091,
+        -15.130713175,
+        -30.580812925,
+        0.0,
+        33.782654476,
+        -2.472295338,
+        5.865421886,
+        0.0,
+        -4.78088453,
+        -30.769017471,
+        14.56687573,
+        0.0,
+        -229.129928308,
+        -143.082748958,
+        735.061982967,
+        1.0
+      ],
+      "kind": "phalanx",
+      "joints": [
+        17,
+        18
+      ],
+      "source": {
+        "conceptId": "FMA24454",
+        "representationId": "BP9612",
+        "name": "proximal phalanx of right little finger",
+        "elements": [
+          "FJ3323.obj"
+        ]
+      },
+      "sourceVertexCount": 159,
+      "sourceLength": 34.377073196
+    },
+    {
+      "id": "little-2",
+      "vertexCount": 93,
+      "triangleCount": 182,
+      "positions": {
+        "byteOffset": 98660,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 99776,
+        "componentType": "uint16",
+        "count": 546
+      },
+      "bounds": {
+        "min": [
+          0.0,
+          -0.2270241528749466,
+          -0.17281119525432587
+        ],
+        "max": [
+          1.0,
+          0.23950010538101196,
+          0.1761407107114792
+        ]
+      },
+      "localToSource": [
+        5.62648915,
+        -12.936640561,
+        -17.556102966,
+        0.0,
+        21.493922896,
+        0.225356213,
+        6.722446997,
+        0.0,
+        -3.68574265,
+        -18.43429809,
+        12.402530207,
+        0.0,
+        -226.341633837,
+        -157.449284723,
+        705.292788817,
+        1.0
+      ],
+      "kind": "phalanx",
+      "joints": [
+        18,
+        19
+      ],
+      "source": {
+        "conceptId": "FMA24458",
+        "representationId": "BP9799",
+        "name": "middle phalanx of right little finger",
+        "elements": [
+          "FJ3304.obj"
+        ]
+      },
+      "sourceVertexCount": 106,
+      "sourceLength": 22.52178502
+    },
+    {
+      "id": "little-3",
+      "vertexCount": 86,
+      "triangleCount": 163,
+      "positions": {
+        "byteOffset": 100868,
+        "componentType": "float32",
+        "components": 3
+      },
+      "indices": {
+        "byteOffset": 101900,
+        "componentType": "uint16",
+        "count": 489
+      },
+      "bounds": {
+        "min": [
+          0.0,
+          -0.2014850676059723,
+          -0.11605469137430191
+        ],
+        "max": [
+          1.0,
+          0.3165533244609833,
+          0.18396447598934174
+        ]
+      },
+      "localToSource": [
+        1.88526046,
+        -11.588043057,
+        -11.032878173,
+        0.0,
+        15.705332092,
+        -0.782804571,
+        3.505868013,
+        0.0,
+        -3.057725711,
+        -11.165385115,
+        11.204723931,
+        0.0,
+        -224.002669415,
+        -169.207242634,
+        687.895471781,
+        1.0
+      ],
+      "kind": "phalanx",
+      "joints": [
+        19,
+        20
+      ],
+      "source": {
+        "conceptId": "FMA24463",
+        "representationId": "BP9881",
+        "name": "distal phalanx of right little finger",
+        "elements": [
+          "FJ3194.obj"
+        ]
+      },
+      "sourceVertexCount": 98,
+      "sourceLength": 16.110907785
+    }
+  ]
+}

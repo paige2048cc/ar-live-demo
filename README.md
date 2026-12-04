@@ -281,3 +281,26 @@ N1 测量辅助：调试面板顶部提供 Copy results，复制本轮计时及�
 按补充的线上截图调整礼物选中态：图标、金币价格、Send 分为独立纵向区域，选中时隐藏名称并保留价格，按钮加宽；每格高度微调，三行仍可完整展示，小屏可滚动。送礼提示改为第二行标签下方的粉色单行横条，带本地礼物图标、英文送礼信息和右侧礼物标记；观众与主播各自显示 DOM 副本。演示发送者标为 Demo viewer；连续送礼更新横条并重置 5 秒显示时间，停止摄像头或销毁界面时清理计时器。不增加玩法或动画。
 
 验证：58 项检查及构建通过；Chrome 393px / 320px 宽度检查选中态价格和 Send 不重叠，桌面双视图横条正常显示，发送后关闭面板、横条自动隐藏。所有素材仍复用已提交的本地 SVG，离屏画布和感知流程不变。
+
+## X0：X-Ray 手部骨骼数据
+
+已从 [BodyParts3D 官方下载页](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html)获取 Release 4.0、PART-OF、99% 减面版本，独立编写本地处理脚本，不读取或复用参考 HTML 中的模型数据。参照其拇指划分方式：手掌合并 8 块腕骨与 4 根掌骨；拇指掌骨单独活动，加上真实的 14 节指骨，共 15 个活动骨段，避免重复计入手掌。只输出右手模型，左手通过局部 Z 反射、反转三角面绕序派生，不翻转摄像头或舞台的 x 坐标。
+
+| 数据 | 实际结果 | 上限 |
+| --- | ---: | ---: |
+| 手掌顶点 | 2,325 | 3,000 |
+| 单个活动骨段最多顶点 | 250 | 300 |
+| 总顶点 / 三角面 | 4,316 / 8,514 | — |
+| hand.bin | 102,878 字节 | — |
+| hand.json | 28,460 字节 | — |
+| 二进制＋元数据 | **131,338 字节** | **200,000 字节** |
+
+每个骨段长轴沿局部 +X，近端平面 x=0、远端平面 x=1；手掌使用手腕、食指根、小指根建立局部坐标。二进制保存 Float32 顶点与 Uint16 索引；JSON 保存偏移、计数、坐标约定、来源、校验和及许可。源码档案、Python 工具和离线检查图不参与线上打包。此步没有加载 Three.js、添加 X-Ray 礼物或运行 X 光玩法，主页面不会请求骨骼数据。
+
+本地复现与格式说明见 [X0 数据说明](docs/xray-data.md)，处理脚本为 `scripts/prepare-xray.py`，本地工具版本在 `scripts/requirements-xray.txt`，官方源文件锁在 `scripts/bodyparts3d-source-lock.json`。重复执行后，二进制与 JSON 逐字节一致。[骨骼检查图](docs/xray-model-preview.svg)左侧显示源姿态，右侧显示 15 个已归一化的骨段。
+
+验收：查看检查图，确认手掌与 15 个活动段齐全；运行 `npm test` 检查预算、坐标、索引、左手反射与署名。线上打开 How to play（手机为右侧 ? 按钮），确认许可与修改说明可读。62 项检查及构建通过，桌面和 393×852 手机尺寸已检查面板开关。
+
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International
+
+模型数据经过简化、合并和重新对齐。署名与修改说明也已放入 How to play 面板。[官方许可说明](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。

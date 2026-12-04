@@ -1,0 +1,5 @@
+# Local model preparation only; never installed or imported by Vite.
+numpy==2.5.5
+scipy==1.18.1
+trimesh==5.2.2
+fast-simplification==0.2.0
