@@ -1,8 +1,8 @@
 import type { GiftFrame } from '../types.ts';
 import { COLORS, FireAtlas } from './atlas.ts';
 import { FIRE } from './config.ts';
-import { PlumeAtlas } from './plume.ts';
-import { HeadTracker, headFireEnvelope, headOcclusion, headPoint, type HeadPose, type Vec3 } from './pose.ts';
+import { HeadVolume } from './volume.ts';
+import { HeadTracker, headOcclusion, headPoint, type HeadPose, type Vec3 } from './pose.ts';
 
 interface Dust extends Vec3 {
   vx: number; vy: number; age: number; lifetime: number; size: number;
@@ -22,7 +22,7 @@ function colorAt(y: number, z: number, wave: number): number {
 export class ParticleFire {
   private readonly tracker = new HeadTracker();
   private readonly atlas = new FireAtlas();
-  private readonly plumes = new PlumeAtlas();
+  private readonly volume = new HeadVolume();
   private readonly active: Dust[] = [];
   private readonly available: Dust[] = Array.from({ length: FIRE.dustLimit }, () =>
     ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, age: 0, lifetime: 0, size: 0, color: 0, phase: 0 }));
@@ -62,7 +62,7 @@ export class ParticleFire {
 
     if (alpha > 0.01) this.dimSurroundings(ctx, stage.width, stage.height, pose, alpha);
     const visibility = pose ? headOcclusion(pose) : () => 1;
-    if (pose) this.drawHead(ctx, pose, time, alpha, density);
+    if (pose) this.volume.draw(ctx, this.atlas, pose, time, alpha * pose.opacity, density, visibility);
     ctx.globalCompositeOperation = 'screen';
     for (const dust of this.active) {
       const opacity = alpha * (1 - dust.age / dust.lifetime) ** 1.25 * visibility(dust);
@@ -89,44 +89,6 @@ export class ParticleFire {
     ctx.fillRect(0, 0, width, height);
   }
 
-  private drawHead(ctx: CanvasRenderingContext2D, pose: HeadPose, time: number, alpha: number,
-    density: number): void {
-    const gain = alpha * pose.opacity;
-    const envelope = headFireEnvelope(pose);
-    ctx.globalCompositeOperation = 'source-over';
-    this.plumes.draw(ctx, time, envelope.center.x, envelope.center.y, envelope.width,
-      envelope.height, envelope.angle, gain);
-    this.drawHighlight(ctx, pose, time, gain, density, envelope.angle);
-  }
-
-  private drawHighlight(ctx: CanvasRenderingContext2D, pose: HeadPose, time: number,
-    gain: number, density: number, angle: number): void {
-    const size = pose.scale;
-    const spot = headPoint(pose, 0, 0.04, 0.35);
-    const cell = clamp(size * 0.075, 5.2, 15.5);
-    const glyphSize = cell * 1.35;
-    const phase = time * Math.PI;
-    ctx.save();
-    ctx.translate(spot.x, spot.y);
-    ctx.rotate(angle);
-    // White characters span the fire, with a continuous opacity falloff from
-    // the bright center to the faint upper and side rows.
-    for (let row = -6; row <= 5; row++) {
-      const sway = Math.sin(phase + row * 0.48);
-      for (let column = -5; column <= 5; column++) {
-        const edge = Math.hypot(column / 5.6, row / 6.6);
-        if (edge >= 1) continue;
-        const seed = (row + 6) * 13 + (column + 5) * 3;
-        if (edge > 0.70 && (seed * 29 % 31) / 31 > density) continue;
-        const shimmer = 0.92 + Math.sin(phase * 2 + seed * 0.87) * 0.08;
-        ctx.globalAlpha = gain * shimmer * (1 - edge ** 2) ** 1.55;
-        this.atlas.drawGlyph(ctx, seed,
-          (column + sway * 0.45) * cell, (row + Math.cos(phase + column * 0.2) * 0.25) * cell, glyphSize);
-      }
-    }
-    ctx.restore();
-  }
-
   private emit(pose: HeadPose, dt: number, time: number, density: number): void {
     const previous = this.previous;
     const inheritedX = previous && dt > 0 ? clamp((pose.center.x - previous.center.x) / dt, -420, 420) * 0.19 : 0;
@@ -137,18 +99,19 @@ export class ParticleFire {
       const dust = this.available.pop();
       if (!dust) { this.emission = 0; return; }
       const angle = Math.random() * TAU;
-      const y = Math.random() < 0.76 ? -Math.random() : Math.random() * 1.65 - 0.88;
-      const radius = Math.sqrt(1 - y * y) * (1.03 + Math.random() * 0.36);
+      const fromCrown = Math.random() < 0.15;
+      const y = fromCrown ? -0.73 - Math.random() * 0.18 : Math.random() * 1.33 - 0.58;
+      const radius = Math.sqrt(1 - y * y) * (1.03 + Math.random() * 0.19);
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
       // Seed the crown and rear of the skull, including hair outside the face oval.
-      const point = headPoint(pose, x * 1.10, y * 1.1 - 0.16, z < 0 ? z * 1.26 - 0.16 : z);
+      const point = headPoint(pose, x * 1.10, y - 0.06, z < 0 ? z * 1.24 - 0.11 : z);
       dust.x = point.x; dust.y = point.y; dust.z = point.z;
       dust.vx = inheritedX + (x * 0.18 + (Math.random() - 0.5) * 0.36) * pose.scale;
-      dust.vy = inheritedY - pose.scale * (0.19 + Math.random() * 0.78);
-      dust.age = 0; dust.lifetime = 0.38 + Math.random() * 1.03; dust.phase = angle;
+      dust.vy = inheritedY - pose.scale * (fromCrown ? 0.10 + Math.random() * 0.14 : 0.08 + Math.random() * 0.22);
+      dust.age = 0; dust.lifetime = 0.23 + Math.random() * 0.51; dust.phase = angle;
       dust.color = colorAt(y, z, Math.sin(time + angle));
-      dust.size = clamp(pose.scale * (0.004 + Math.random() * 0.010), 0.75, 2.3);
+      dust.size = clamp(pose.scale * (0.004 + Math.random() * 0.008), 0.65, 1.9);
       this.active.push(dust);
     }
   }
@@ -163,8 +126,8 @@ export class ParticleFire {
         this.available.push(dust);
         continue;
       }
-      dust.vx += (Math.sin(time * 4 + dust.phase + dust.y * 0.025) * 92 - dust.vx * 1.8) * dt;
-      dust.vy += (-42 - dust.vy * 0.30) * dt;
+      dust.vx += (Math.sin(time * 4 + dust.phase + dust.y * 0.025) * 48 - dust.vx * 2.0) * dt;
+      dust.vy += (-16 - dust.vy * 0.52) * dt;
       dust.x += dust.vx * dt;
       dust.y += dust.vy * dt;
     }
@@ -173,6 +136,5 @@ export class ParticleFire {
   dispose(): void {
     this.active.length = this.available.length = 0;
     this.atlas.dispose();
-    this.plumes.dispose();
   }
 }

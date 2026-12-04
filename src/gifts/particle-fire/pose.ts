@@ -114,15 +114,16 @@ export class HeadTracker {
   }
 }
 
-/** Extend the fire above the forehead and behind the face using the tracked skull axes. */
-export function headFireEnvelope(pose: HeadPose) {
-  const yaw = Math.abs(pose.front.x) / Math.hypot(pose.front.x, pose.front.y, pose.front.z);
-  return {
-    center: headPoint(pose, 0, -0.55, -0.23),
-    width: pose.scale * (2.59 + 0.36 * yaw),
-    height: pose.scale * 3.10,
-    angle: Math.atan2(-pose.down.x, pose.down.y) * 0.42,
-  };
+/** Near points project slightly larger and farther from the center than far points. */
+export function projectHeadParticle(pose: HeadPose, x: number, y: number, z: number, target: Vec3): number {
+  const dx = pose.right.x * x + pose.down.x * y + pose.front.x * z;
+  const dy = pose.right.y * x + pose.down.y * y + pose.front.y * z;
+  const dz = pose.right.z * x + pose.down.z * y + pose.front.z * z;
+  const scale = 1 / (1 - Math.max(-0.75, Math.min(0.75, dz / pose.scale)) * 0.35);
+  target.x = pose.center.x + dx * scale;
+  target.y = pose.center.y + dy * scale;
+  target.z = pose.center.z + dz;
+  return scale;
 }
 
 /** Orthographic ellipsoid silhouette and conditional mid-depth at a screen point. */

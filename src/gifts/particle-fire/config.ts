@@ -4,7 +4,7 @@ export const FIRE = {
   lookHoldMs: 200,
   lookFadeMs: 260,
   poseSmoothingMs: 45,
-  dustLimit: 850,
-  dustPerSecond: 680,
+  dustLimit: 180,
+  dustPerSecond: 135,
   rampInMs: 720,
 } as const;

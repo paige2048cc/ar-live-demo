@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitHead, HeadTracker, headPoint, headOcclusion, headFireEnvelope } from '../src/gifts/particle-fire/pose.ts';
+import { fitHead, HeadTracker, headPoint, headOcclusion, projectHeadParticle } from '../src/gifts/particle-fire/pose.ts';
 import { calculateStage } from '../src/shared/stage.ts';
 
 const size = { width: 400, height: 800 };
@@ -39,14 +39,21 @@ test('head tracker holds a missing sample briefly and fades without refreshing s
 });
 
 
-test('the flame envelope reaches above the face and moves toward the back of the head in either profile', () => {
+test('turning moves near and far fire particles in opposite directions around the skull', () => {
   const facing = fitHead(sample, stage, 1);
-  const frontalEnvelope = headFireEnvelope(facing);
-  assert.ok(frontalEnvelope.center.y < facing.center.y);
+  const near = { x: 0, y: 0, z: 0 }, far = { ...near };
+  const frontSize = projectHeadParticle(facing, 0, 0, 1.15, near);
+  const rearSize = projectHeadParticle(facing, 0, 0, -1.15, far);
+  assert.ok(frontSize > rearSize);
+  assert.equal(near.x, far.x);
+  assert.equal(headOcclusion(facing)(far), 0);
   for (const direction of [-1, 1]) {
     const profile = fitHead({ ...sample, across: { x: 0.1, y: 0, z: direction * 0.24 } }, stage, 1);
-    const envelope = headFireEnvelope(profile);
-    assert.ok((envelope.center.x - profile.center.x) * profile.front.x < 0);
-    assert.ok(envelope.width > frontalEnvelope.width);
+    projectHeadParticle(profile, 0, 0, 1.15, near);
+    projectHeadParticle(profile, 0, 0, -1.15, far);
+    assert.ok((near.x - profile.center.x) * direction > 40);
+    assert.ok((far.x - profile.center.x) * direction < -40);
+    const visibility = headOcclusion(profile);
+    assert.ok(visibility(far) > 0.45 && visibility(far) < 1);
   }
 });
