@@ -7,7 +7,7 @@ export default defineGift<ParticleFire>({
   name: 'Particle Fire',
   price: 100,
   icon: '/assets/icons/gift-particle-fire.svg',
-  prompt: 'Turn your head to move the fire',
+  prompt: 'Touch your face or grab the fire above your head',
   preparingPrompt: 'Preparing Particle Fire… Look at the camera',
   durationMs: FIRE.durationMs,
   order: 5,
@@ -30,10 +30,14 @@ export default defineGift<ParticleFire>({
   onFrame(frame, effect, context) {
     const start = performance.now();
     const density = Number(context.parameters.density ?? 1);
-    const { count, tracking } = effect.draw(frame, density);
+    const { count, tracking, fingertips, palms, grasping, sparks } = effect.draw(frame, density);
     context.setDiagnostics({
       'Head fire': tracking,
-      'Detached particles': count,
+      'Detached particles': count + sparks,
+      'Reporting hands': frame.perception.tracking.hand === 'ready' ? frame.perception.hands.length : frame.perception.tracking.hand,
+      'Lit fingertips': fingertips,
+      'Palm fireballs': palms,
+      'Grabbing fire': grasping,
       'Fire render (ms)': Number((performance.now() - start).toFixed(2)),
     });
   },

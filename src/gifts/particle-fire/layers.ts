@@ -1,18 +1,17 @@
 import type { Stage } from '../../shared/stage.ts';
-import { FireGlyphs } from './glyphs.ts';
+import type { FireGlyphs } from './glyphs.ts';
 import { PlumeMotion } from './motion.ts';
 import { PlumeAtlas } from './plume.ts';
 import { headFireEnvelope, headPoint, headSilhouette, type HeadPose } from './pose.ts';
 
 export class HeadFireLayers {
   private readonly atlas = new PlumeAtlas();
-  private readonly glyphs = new FireGlyphs();
   private readonly nearMotion = new PlumeMotion();
   private readonly farMotion = new PlumeMotion();
   private readonly rearCanvas = document.createElement('canvas');
   private readonly rearContext: CanvasRenderingContext2D;
 
-  constructor() {
+  constructor(private readonly glyphs: FireGlyphs) {
     const context = this.rearCanvas.getContext('2d');
     if (!context) throw new Error('Particle Fire could not create the rear layer.');
     this.rearContext = context;
@@ -83,7 +82,6 @@ export class HeadFireLayers {
   dispose(): void {
     this.reset();
     this.atlas.dispose();
-    this.glyphs.dispose();
     this.rearCanvas.width = this.rearCanvas.height = 0;
   }
 }

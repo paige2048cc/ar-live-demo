@@ -1,5 +1,9 @@
 import type { GiftFrame } from '../types.ts';
-import { DUST_COLORS, FIRE } from './config.ts';
+import type { Point } from '../../shared/stage.ts';
+import { DUST_COLORS, FIRE, HAND_FIRE } from './config.ts';
+import { FireGlyphs } from './glyphs.ts';
+import { HandFire } from './hand-fire.ts';
+import { HandInteraction } from './hand-interaction.ts';
 import { HeadFireLayers } from './layers.ts';
 import { HeadTracker, headOcclusion, headPoint, type HeadPose, type Vec3 } from './pose.ts';
 
@@ -20,7 +24,10 @@ function colorAt(y: number, z: number, wave: number): number {
 
 export class ParticleFire {
   private readonly tracker = new HeadTracker();
-  private readonly fire = new HeadFireLayers();
+  private readonly glyphs = new FireGlyphs();
+  private readonly fire = new HeadFireLayers(this.glyphs);
+  private readonly handInteraction = new HandInteraction();
+  private readonly handFire = new HandFire(this.glyphs);
   private readonly active: Dust[] = [];
   private readonly available: Dust[] = Array.from({ length: FIRE.dustLimit }, () =>
     ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, age: 0, lifetime: 0, size: 0, color: 0, phase: 0 }));
@@ -30,7 +37,9 @@ export class ParticleFire {
   private viewportHeight = 0;
   private intensity = 0;
 
-  draw(frame: GiftFrame, density: number): { count: number; tracking: string } {
+  draw(frame: GiftFrame, density: number): {
+    count: number; tracking: string; fingertips: number; palms: number; grasping: number; sparks: number;
+  } {
     const { context: ctx, stage } = frame;
     const time = frame.elapsedMs / 1000;
     const dt = Math.min(0.085, frame.deltaMs / 1000);
@@ -52,10 +61,22 @@ export class ParticleFire {
       }
       this.previous = null;
       this.fire.reset();
+      this.handInteraction.reset();
+      this.handFire.reset();
       this.viewportWidth = stage.width;
       this.viewportHeight = stage.height;
     }
-    if (pose?.opacity === 1 && frame.remainingMs > FIRE.fadeOutMs) this.emit(pose, dt, time, density);
+    this.handInteraction.update(frame, pose);
+    const hands = this.handInteraction.hands;
+    const transferOrigins: Point[] = [];
+    for (const hand of hands) {
+      if (hand.grab?.held) transferOrigins.push(hand.grab.origin);
+      for (const flame of [hand.palmFire, ...hand.digits.map(digit => digit.flame)]) {
+        if (flame && frame.elapsedMs - flame.litAt < HAND_FIRE.transferMs) transferOrigins.push(flame.origin);
+      }
+    }
+    const emitting = frame.remainingMs > FIRE.fadeOutMs;
+    if (pose?.opacity === 1 && emitting) this.emit(pose, dt, time, density, transferOrigins);
     this.previous = pose;
     this.advance(dt, time, stage.width, stage.height);
 
@@ -71,7 +92,15 @@ export class ParticleFire {
       ctx.fillStyle = DUST_COLORS[dust.color]!;
       ctx.fillRect(dust.x, dust.y, dust.size, dust.size);
     }
-    return { count: this.active.length, tracking: pose?.opacity === 1 ? 'Tracking' : pose ? 'Fading' : 'Waiting for face' };
+    const sparks = this.handFire.draw(ctx, hands, frame.elapsedMs, dt, alpha, emitting);
+    return {
+      count: this.active.length,
+      tracking: pose?.opacity === 1 ? 'Tracking' : pose ? 'Fading' : 'Waiting for face',
+      fingertips: hands.reduce((total, hand) => total + hand.digits.filter(digit => digit.flame).length, 0),
+      palms: hands.filter(hand => hand.palmFire).length,
+      grasping: hands.filter(hand => hand.grab?.held).length,
+      sparks,
+    };
   }
 
   private tintCamera(ctx: CanvasRenderingContext2D, width: number, height: number, alpha: number): void {
@@ -88,21 +117,22 @@ export class ParticleFire {
     ctx.fillRect(0, 0, width, height);
   }
 
-  private emit(pose: HeadPose, dt: number, time: number, density: number): void {
+  private emit(pose: HeadPose, dt: number, time: number, density: number, transferOrigins: readonly Point[]): void {
     const previous = this.previous;
     const inheritedX = previous && dt > 0 ? clamp((pose.center.x - previous.center.x) / dt, -420, 420) * 0.19 : 0;
     const inheritedY = previous && dt > 0 ? clamp((pose.center.y - previous.center.y) / dt, -420, 420) * 0.13 : 0;
     this.emission += FIRE.dustPerSecond * density * dt;
     while (this.emission >= 1) {
       this.emission--;
-      const dust = this.available.pop();
-      if (!dust) { this.emission = 0; return; }
+      if (!this.available.length) { this.emission = 0; return; }
       const angle = Math.random() * TAU;
       const y = Math.random() < 0.76 ? -Math.random() : Math.random() * 1.65 - 0.88;
       const radius = Math.sqrt(1 - y * y) * (1.03 + Math.random() * 0.36);
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
       const point = headPoint(pose, x, y, z);
+      if (transferOrigins.some(origin => Math.hypot(point.x - origin.x, point.y - origin.y) < pose.scale * 0.29)) continue;
+      const dust = this.available.pop()!;
       dust.x = point.x; dust.y = point.y; dust.z = point.z;
       dust.vx = inheritedX + (x * 0.18 + (Math.random() - 0.5) * 0.36) * pose.scale;
       dust.vy = inheritedY - pose.scale * (0.19 + Math.random() * 0.78);
@@ -133,5 +163,8 @@ export class ParticleFire {
   dispose(): void {
     this.active.length = this.available.length = 0;
     this.fire.dispose();
+    this.handInteraction.reset();
+    this.handFire.dispose();
+    this.glyphs.dispose();
   }
 }

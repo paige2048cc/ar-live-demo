@@ -10,3 +10,14 @@ export const FIRE = {
 } as const;
 
 export const DUST_COLORS = ['#c8fdff', '#a9dfed', '#ecffb7', '#fff5ae', '#ffbc91'] as const;
+
+export const HAND_FIRE = {
+  touchMs: 105,
+  graspMs: 85,
+  grabWindowMs: 1000,
+  lostHoldMs: 140,
+  lostFadeMs: 360,
+  sampleGapMs: 250,
+  transferMs: 430,
+  dustLimit: 420,
+} as const;
