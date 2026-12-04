@@ -4,31 +4,12 @@ import { FIRE } from './config.ts';
 import { PlumeAtlas } from './plume.ts';
 import { HeadTracker, headOcclusion, headPoint, type HeadPose, type Vec3 } from './pose.ts';
 
-interface GlyphAnchor extends Vec3 { readonly phase: number; readonly glyph: number }
 interface Dust extends Vec3 {
   vx: number; vy: number; age: number; lifetime: number; size: number;
   color: number; phase: number;
 }
 const TAU = Math.PI * 2;
 const clamp = (value: number, low = 0, high = 1): number => Math.min(high, Math.max(low, value));
-
-function makeAnchors(): GlyphAnchor[] {
-  const points: GlyphAnchor[] = [];
-  // Rings keep the typographic rhythm while covering the entire ellipsoid.
-  const rings = 12;
-  for (let row = 0; row < rings; row++) {
-    const y = -0.97 + row / (rings - 1) * 1.90;
-    const r = Math.sqrt(1 - y * y);
-    const count = Math.round(FIRE.glyphCount / rings * r * 1.22);
-    for (let column = 0; column < count; column++) {
-      const angle = TAU * (column + (row % 2) * 0.5) / count;
-      const radius = 1.06 + 0.12 * Math.sin(row * 7 + column * 3);
-      points.push({ x: Math.cos(angle) * r * radius, y: y * radius,
-        z: Math.sin(angle) * r * radius, phase: column * 2.4 + row * 1.8, glyph: row * 13 + column });
-    }
-  }
-  return points;
-}
 
 function colorAt(y: number, z: number, wave: number): number {
   const blend = z * 0.12 - y * 0.32 + wave * 0.40;
@@ -42,7 +23,6 @@ export class ParticleFire {
   private readonly tracker = new HeadTracker();
   private readonly atlas = new FireAtlas();
   private readonly plumes = new PlumeAtlas();
-  private readonly anchors = makeAnchors();
   private readonly active: Dust[] = [];
   private readonly available: Dust[] = Array.from({ length: FIRE.dustLimit }, () =>
     ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, age: 0, lifetime: 0, size: 0, color: 0, phase: 0 }));
@@ -82,12 +62,12 @@ export class ParticleFire {
 
     if (alpha > 0.01) this.dimSurroundings(ctx, stage.width, stage.height, pose, alpha);
     const visibility = pose ? headOcclusion(pose) : () => 1;
-    if (pose) this.drawHead(ctx, pose, time, alpha, density, visibility);
+    if (pose) this.drawHead(ctx, pose, time, alpha, density);
     ctx.globalCompositeOperation = 'screen';
     for (const dust of this.active) {
-      const opacity = alpha * (1 - dust.age / dust.lifetime) ** 1.7 * visibility(dust);
+      const opacity = alpha * (1 - dust.age / dust.lifetime) ** 1.25 * visibility(dust);
       if (opacity < 0.012) continue;
-      ctx.globalAlpha = opacity * 0.66;
+      ctx.globalAlpha = opacity * 0.91;
       ctx.fillStyle = COLORS[dust.color]!;
       ctx.fillRect(dust.x, dust.y, dust.size, dust.size);
     }
@@ -110,7 +90,7 @@ export class ParticleFire {
   }
 
   private drawHead(ctx: CanvasRenderingContext2D, pose: HeadPose, time: number, alpha: number,
-    density: number, visibility: (point: Vec3) => number): void {
+    density: number): void {
     const gain = alpha * pose.opacity;
     const size = pose.scale;
     const angle = Math.atan2(-pose.down.x, pose.down.y) * 0.42;
@@ -119,25 +99,35 @@ export class ParticleFire {
     ctx.globalCompositeOperation = 'source-over';
     this.plumes.draw(ctx, time, middle.x, middle.y, size * (2.28 - 0.13 * yaw),
       size * 2.85, angle, gain);
-    ctx.globalCompositeOperation = 'screen';
-    const glyphSize = clamp(size * 0.086, 6, 19);
-    const patchA = headPoint(pose, 0.02 + Math.sin(time * 1.45) * 0.22, 0.40, 0.91);
-    const patchB = headPoint(pose, -0.40 + Math.sin(time * 1.25) * 0.10, -0.21, 0.79);
-    for (let i = 0; i < this.anchors.length; i++) {
-      const anchor = this.anchors[i]!;
-      if ((i * 73 % 101) / 101 > density) continue;
-      const wave = Math.sin(time * 4.3 + anchor.phase);
-      const curl = Math.sin(time * 2.4 + anchor.y * 4 + anchor.z);
-      const point = headPoint(pose, anchor.x + curl * 0.07, anchor.y - 0.045 * wave, anchor.z + curl * 0.08);
-      const center = Math.hypot((point.x - patchA.x) / (size * 0.43), (point.y - patchA.y) / (size * 0.54));
-      const upper = Math.hypot((point.x - patchB.x) / (size * 0.27), (point.y - patchB.y) / (size * 0.31));
-      const lit = clamp(1 - Math.min(center, upper * 1.15));
-      const opacity = visibility(point) * lit ** 0.68 * (0.70 + wave * 0.19);
-      if (opacity < 0.02) continue;
-      ctx.globalAlpha = gain * opacity;
-      this.atlas.drawGlyph(ctx, anchor.glyph, colorAt(anchor.y, anchor.z, curl),
-        point.x, point.y, glyphSize * (1 + (point.z - pose.center.z) / size * 0.18));
+    this.drawHighlight(ctx, pose, time, gain, density, angle);
+  }
+
+  private drawHighlight(ctx: CanvasRenderingContext2D, pose: HeadPose, time: number,
+    gain: number, density: number, angle: number): void {
+    const size = pose.scale;
+    const spot = headPoint(pose, 0.04, 0.39, 0.65);
+    const cell = clamp(size * 0.075, 5.2, 15.5);
+    const glyphSize = cell * 1.35;
+    const phase = time * Math.PI;
+    ctx.save();
+    ctx.translate(spot.x, spot.y);
+    ctx.rotate(angle);
+    // The brightest characters occupy a single compact cluster. Its rows deform
+    // together; the perimeter breaks up gently into the surrounding grains.
+    for (let row = -3; row <= 3; row++) {
+      const sway = Math.sin(phase + row * 0.48);
+      for (let column = -3; column <= 3; column++) {
+        const edge = Math.hypot(column / 3.55, row / 3.9);
+        if (edge > 1) continue;
+        const seed = (row + 3) * 13 + (column + 3) * 3;
+        if (edge > 0.65 && (seed * 29 % 31) / 31 > density) continue;
+        const shimmer = 0.89 + Math.sin(phase * 2 + seed * 0.87) * 0.11;
+        ctx.globalAlpha = gain * shimmer * clamp(1.05 - edge ** 3 * 0.92);
+        this.atlas.drawGlyph(ctx, seed, (row + column) % 4 === 0 ? 2 : 0,
+          (column + sway * 0.45) * cell, (row + Math.cos(phase + column * 0.2) * 0.25) * cell, glyphSize);
+      }
     }
+    ctx.restore();
   }
 
   private emit(pose: HeadPose, dt: number, time: number, density: number): void {
@@ -160,7 +150,7 @@ export class ParticleFire {
       dust.vy = inheritedY - pose.scale * (0.19 + Math.random() * 0.78);
       dust.age = 0; dust.lifetime = 0.38 + Math.random() * 1.03; dust.phase = angle;
       dust.color = colorAt(y, z, Math.sin(time + angle));
-      dust.size = clamp(pose.scale * (0.003 + Math.random() * 0.006), 0.55, 1.65);
+      dust.size = clamp(pose.scale * (0.004 + Math.random() * 0.010), 0.75, 2.3);
       this.active.push(dust);
     }
   }

@@ -13,6 +13,8 @@ export class FireAtlas {
     glyphs.font = '24px monospace';
     glyphs.textAlign = 'center';
     glyphs.textBaseline = 'middle';
+    glyphs.shadowColor = '#071732bb';
+    glyphs.shadowBlur = 3;
     COLORS.forEach((color, row) => {
       glyphs.fillStyle = color;
       GLYPHS.forEach((symbol, column) => glyphs.fillText(symbol, (column + 0.5) * CELL, (row + 0.54) * CELL));
