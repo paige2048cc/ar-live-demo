@@ -195,3 +195,26 @@ test('resize reprojects the cached result without new inference or a new video f
   assert.equal(app.counts.detects, detects); assert.equal(app.counts.draws, draws + 2);
   app.stop();
 });
+
+test('URL gift waits for camera presentation, fires once per session and ignores invalid IDs safely', async()=> {
+  const {GiftRegistry}=await import('../src/gifts/registry.ts');
+  const runs=[];
+  const registry=new GiftRegistry([{id:'test',name:'Test',price:1,icon:'/assets/test.svg',prompt:'Test prompt',durationMs:0,isAr:true,
+    onEnter(){runs.push('enter');},onFrame(){},onExit(){runs.push('exit');}}]);
+  const app=await mainFixture({search:'?gift=test',registry});
+  assert.equal(runs.length,0);await app.start();assert.equal(runs.length,0);
+  await app.frame(0);await app.frame(16);assert.deepEqual(runs,['enter','exit']);
+  app.video.currentTime=.03;await app.frame(32);assert.equal(runs.length,2);
+  app.stop();await app.start();await app.frame(100);assert.deepEqual(runs,['enter','exit','enter','exit']);app.stop();
+  const invalid=await mainFixture({search:'?gift=missing',registry});await invalid.start();await invalid.frame(0);
+  assert.equal(invalid.ui.state,'running');assert.equal(invalid.counts.warnings,1);invalid.stop();
+});
+
+test('a running gift animates once per rAF on the single shared scene without extra inference',async()=> {
+  const {GiftRegistry}=await import('../src/gifts/registry.ts');const calls=[];
+  const registry=new GiftRegistry([{id:'test',name:'Test',price:1,icon:'/assets/test.svg',prompt:'Test',durationMs:1000,isAr:true,
+    onEnter(){},onFrame(frame){calls.push(frame.timestampMs);},onExit(){}}]);
+  const app=await mainFixture({search:'?gift=test',registry});await app.start();await app.frame(0);await app.frame(16);await app.frame(32);
+  assert.deepEqual(calls,[16,32]);assert.equal(app.counts.detects,0);assert.equal(app.counts.draws,3);assert.equal(app.counts.copies,6);
+  app.video.currentTime=.03;await app.frame(48);assert.deepEqual(calls,[16,32,48]);assert.equal(app.counts.detects,1);app.stop();
+});

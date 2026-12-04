@@ -1,6 +1,8 @@
 import { DESKTOP_PHONE_ASPECT_RATIO } from './config.ts';
-import { events } from './events.ts';
-import { GIFTS } from './gifts.ts';
+import type { GiftEvents } from './events.ts';
+import type { GiftRegistry } from './gifts/registry.ts';
+import type { GiftStatus } from './gifts/scheduler.ts';
+import { readObstacleRects, type ViewObstacles } from './shared/obstacles.ts';
 import { howToPlayMarkup } from './xray-credits.ts';
 import { icon, feedMarkup, roomMarkup, giftPanelMarkup, commentMarkup } from './room-ui.ts';
 import type { Size } from './crop.ts';
@@ -18,10 +20,10 @@ function viewMarkup(role: 'audience' | 'host'): string {
     <section class="hud" data-hud aria-label="${host ? 'Host' : 'Audience'} tracking debug panel" hidden></section><div class="paused-message" data-paused hidden>Preview paused</div><p class="face-message" data-face-message role="status" hidden>No face detected. Look toward the camera.</p>
   </div></div><figcaption><span data-session-status role="status">Camera off</span><span data-tracking-backend>Tracking off</span></figcaption></figure>`;
 }
-export function createCameraLayout(root: HTMLElement, onRoomEntered?: (enteredAt: number) => void) {
+export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt: number) => void) | undefined, registry: GiftRegistry, events: GiftEvents) {
   const mobile = window.matchMedia('(max-width: 900px), (hover: none) and (pointer: coarse)');
   root.style.setProperty('--phone-ratio', String(DESKTOP_PHONE_ASPECT_RATIO));
-  root.innerHTML = `<header class="page-header"><a class="wordmark" href="/" aria-label="AR LIVE home">AR LIVE <span>DEMO</span></a><span>One camera. Two perspectives.</span></header><section class="workspace" aria-labelledby="page-title"><aside class="setup"><div class="intro"><h1 id="page-title">LIVE studio</h1><p>Preview the same scene from both sides of the room.</p></div><div class="actions"><button class="button" id="start" type="button">Start camera</button><button class="button button-secondary" id="stop" type="button" hidden>Stop camera</button><p class="permission-note">Camera only. No microphone.<br>Your video stays in this browser.</p></div><p id="loading-progress" role="status" hidden>Waiting for your camera…</p><details class="preview-tools" id="preview-tools" hidden><summary aria-label="Preview controls">${icon('room-icon-chevron-down',16)}<span>Preview controls</span></summary><div class="tracking-controls"><label><input type="checkbox" id="landmarks" checked> Show landmarks</label><label><input type="checkbox" id="debug"> Debug panel</label></div></details><button type="button" class="how-trigger" data-open-how aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><p class="notice" id="error" role="alert" hidden></p></aside><div class="view-grid">${viewMarkup('audience')}${viewMarkup('host')}</div></section><div class="rotate-message" role="status" hidden>Please rotate to portrait</div><footer class="page-footer">AR LIVE Demo · Camera and tracking stay on your device</footer>${giftPanelMarkup()}${howToPlayMarkup()}`;
+  root.innerHTML = `<header class="page-header"><a class="wordmark" href="/" aria-label="AR LIVE home">AR LIVE <span>DEMO</span></a><span>One camera. Two perspectives.</span></header><section class="workspace" aria-labelledby="page-title"><aside class="setup"><div class="intro"><h1 id="page-title">LIVE studio</h1><p>Preview the same scene from both sides of the room.</p></div><div class="actions"><button class="button" id="start" type="button">Start camera</button><button class="button button-secondary" id="stop" type="button" hidden>Stop camera</button><p class="permission-note">Camera only. No microphone.<br>Your video stays in this browser.</p></div><p id="loading-progress" role="status" hidden>Waiting for your camera…</p><details class="preview-tools" id="preview-tools" hidden><summary aria-label="Preview controls">${icon('room-icon-chevron-down',16)}<span>Preview controls</span></summary><div class="tracking-controls"><label><input type="checkbox" id="landmarks" checked> Show landmarks</label><label><input type="checkbox" id="debug"> Debug panel</label></div></details><button type="button" class="how-trigger" data-open-how aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><p class="notice" id="error" role="alert" hidden></p></aside><div class="view-grid">${viewMarkup('audience')}${viewMarkup('host')}</div></section><div class="rotate-message" role="status" hidden>Please rotate to portrait</div><footer class="page-footer">AR LIVE Demo · Camera and tracking stay on your device</footer>${giftPanelMarkup(registry.list())}${howToPlayMarkup()}`;
   function element<T extends HTMLElement>(selector: string): T {
     const node = root.querySelector<T>(selector);
     if (!node) throw new Error(`Missing interface element: ${selector}`);
@@ -101,7 +103,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered?: (enteredAt
   });
   const unsubscribeGift = events.on('gift:received', gift => {
     window.clearTimeout(noticeTimer);
-    const artwork = GIFTS.find(item => item.id === gift.id)?.icon ?? '/assets/icons/room-icon-gift-filled.svg';
+    const artwork = registry.get(gift.id)?.icon ?? '/assets/icons/room-icon-gift-filled.svg';
     for (const notice of root.querySelectorAll<HTMLElement>('.gift-notice')) {
       notice.querySelector<HTMLImageElement>('[data-notice-icon]')!.src = artwork;
       notice.querySelector<HTMLElement>('[data-notice-text]')!.textContent = `Demo viewer sent ${gift.name} to mina.daily`;
@@ -123,10 +125,9 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered?: (enteredAt
       positionPanel(); selectGift(null); root.dataset.gifts = 'open'; if (!dialog.open) dialog.showModal();
     }
     if (button.dataset.selectGift) selectGift(button.dataset.selectGift);
-    const gift = GIFTS.find(item => item.id === button.dataset.sendGift);
+    const gift = registry.get(button.dataset.sendGift ?? '');
     if (gift && gift.id === selected) {
-      console.log('Gift received:', gift.name);
-      events.emit('gift:received', { id: gift.id, name: gift.name, source: giftSource, receivedAt: Date.now() });
+      events.receive(gift.id, giftSource);
       closePanel();
     }
   };
@@ -176,6 +177,17 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered?: (enteredAt
   const views: CanvasView[] = [{ canvas: audience, mirrored: false, enabled: () => !mobile.matches }, { canvas: host, mirrored: true }];
   setState('idle'); setEntered(false);
   return { start, stop, views, hudContainers, landmarks, debug, getViewportSize,
+    setGiftStatus(status: GiftStatus): void {
+      setAllText('[data-gift-prompt]', status.prompt);
+      setAllText('[data-gift-queue]', status.waiting ? `${status.waiting} waiting` : '');
+      setAllHidden('[data-gift-mode]', !status.activeId && status.waiting === 0);
+    },
+    getObstacles(stage: Size): readonly ViewObstacles[] {
+      return ([['host', hostViewport, true], ['audience', audienceViewport, false]] as const)
+        .filter(([view]) => view === 'host' || !mobile.matches)
+        .map(([view, container, mirrored]) => ({view, mirrored, space: 'view' as const,
+          rects: readObstacleRects(container, container.querySelectorAll('[data-gift-obstacle]'), stage)}));
+    },
     onViewportChange(listener: () => void): () => void { viewportListeners.add(listener); return () => viewportListeners.delete(listener); }, setState, setProgress, setTracking,
     dispose(): void { closePanel(); closeHow(); window.clearTimeout(noticeTimer); unsubscribeGift(); window.clearInterval(commentsTimer); root.removeEventListener('click', clicked); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); viewportListeners.clear(); } };
 }

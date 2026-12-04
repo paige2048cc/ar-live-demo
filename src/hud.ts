@@ -1,3 +1,4 @@
+import { GiftDebugPanel, type GiftDebugServices } from './gifts/debug-panel.ts';
 import type { PerceptionResult } from './vision.ts';
 import type { CropRegion } from './crop.ts';
 import { ResultsControls } from './results-controls.ts';
@@ -67,7 +68,9 @@ export class DebugHud {
   private readonly results: ResultsControls;
   private latest: { frame: PerceptionResult; crop: CropRegion; fps: number | null; expressions: Readonly<Record<string, number>> | null } | null = null;
 
-  constructor(container: HTMLElement) {
+  private readonly gifts: GiftDebugPanel | null;
+
+  constructor(container: HTMLElement, giftServices?: GiftDebugServices) {
     const prefix = `hud-${DebugHud.nextId++}`;
     container.innerHTML = `
       <div class="hud-heading"><h2>Tracking diagnostics</h2><span data-stat="delegate">—</span></div>
@@ -98,6 +101,11 @@ export class DebugHud {
     this.startupFields = new Map(['status', 'pagePaint', 'cache', ...Object.keys(STARTUP_STAGES), ...Object.keys(STARTUP_MILESTONES)].map(key => [key, element(`[data-startup="${key}"]`)]));
     this.results = new ResultsControls(container, () => this.latest ? { ...this.latest,
       viewport: { width: window.innerWidth, height: window.innerHeight } } : null);
+    this.gifts = null;
+    if (giftServices) {
+      const giftContainer = document.createElement('section'); giftContainer.className = 'gift-debug'; container.append(giftContainer);
+      this.gifts = new GiftDebugPanel(giftContainer, giftServices);
+    }
     this.fields = expressionLabels.map((name) => ({ name,
       value: element(`[data-expression="${name}"]`), meter: element<HTMLMeterElement>(`#${prefix}-expression-${name}`),
     }));
@@ -154,7 +162,9 @@ export class DebugHud {
     this.stats.fps.textContent = '—';
   }
 
-  dispose(): void { this.results.dispose(); }
+  updateGifts(now: number): void { this.gifts?.update(now); }
+
+  dispose(): void { this.results.dispose(); this.gifts?.dispose(); }
 
   reset(): void {
     this.pause();

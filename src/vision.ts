@@ -1,3 +1,4 @@
+import { ExpressionBaseline, type ExpressionState } from './shared/expressions.ts';
 import type { FaceLandmarker, FaceLandmarkerOptions, HandLandmarker, HandLandmarkerOptions, FilesetResolver, NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { ASSET_PATHS, VISION_LOAD_TIMEOUT_MS, VISION_RESOURCE_VERSION } from './config.ts';
 import { calculateStage, type Size, type Stage } from './crop.ts';
@@ -12,6 +13,7 @@ export interface HandObservation {
   readonly handedness: 'Left' | 'Right' | 'Unknown'; readonly confidence: number;
 }
 export interface PerceptionResult {
+  readonly expressions: ExpressionState;
   readonly stage: Stage; readonly timestampMs: number; readonly startup?: StartupSnapshot | undefined; readonly sourceSize: Size;
   readonly faceLandmarks: readonly (readonly NormalizedLandmark[])[];
   readonly faceBlendshapes: readonly Readonly<Record<string, number>>[];
@@ -81,12 +83,14 @@ export function preloadVisionResources(): VisionPreload { return new VisionPrelo
 
 export function waitingPerception(video: HTMLVideoElement, timestampMs: number, measurement?: StartupMeasurement, error: string | null = null, stage = calculateStage({ width: video.videoWidth, height: video.videoHeight }, { width: video.videoWidth, height: video.videoHeight })): PerceptionResult {
   return { stage, timestampMs, sourceSize: { width: video.videoWidth, height: video.videoHeight }, startup: measurement?.snapshot(),
+    expressions: {raw: {}, baseline: {}, relative: {}, calibrated: false},
     faceLandmarks: [], faceBlendshapes: [], facialTransformationMatrixes: [], hands: [], timings: { faceMs: null, handMs: null },
     delegates: { face: null, hand: null }, tracking: { face: error ? 'error' : 'loading', hand: 'waiting', error }, faceCount: 0, handCount: 0, hasFace: false };
 }
 
 /** Original full-video input. Hands are attached later; rendering never calls a model. */
 export class VisionPipeline {
+  private readonly expressionBaseline = new ExpressionBaseline();
   private readonly face: FaceLandmarker;
   private hand: HandLandmarker | null;
   private currentDelegates: PerceptionResult['delegates'];
@@ -154,8 +158,10 @@ export class VisionPipeline {
       return { landmarks, handedness: label === 'Left' || label === 'Right' ? label : 'Unknown', confidence: category?.score ?? 0 };
     });
     const faceCount = result.faceLandmarks.length;
+    const faceBlendshapes = result.faceBlendshapes.map(({ categories }) => Object.fromEntries(categories.map(({ categoryName, score }) => [categoryName, score])));
     return { stage, timestampMs: timestamp, startup: this.measurement?.snapshot(), sourceSize: { width: video.videoWidth, height: video.videoHeight },
-      faceLandmarks: result.faceLandmarks, faceBlendshapes: result.faceBlendshapes.map(({ categories }) => Object.fromEntries(categories.map(({ categoryName, score }) => [categoryName, score]))),
+      faceLandmarks: result.faceLandmarks, faceBlendshapes,
+      expressions: this.expressionBaseline.update(faceCount ? faceBlendshapes[0] : undefined, timestamp),
       facialTransformationMatrixes: result.facialTransformationMatrixes.map(matrix => ({ rows: matrix.rows, columns: matrix.columns, data: [...matrix.data] })),
       hands, timings: { faceMs, handMs }, delegates: this.delegates, tracking: { face: 'ready', hand: this.handState, error: this.handError },
       faceCount, handCount: hands.length, hasFace: faceCount > 0 };

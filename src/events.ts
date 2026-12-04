@@ -1,9 +1,9 @@
-import type { Gift } from './gifts.ts';
+import type { GiftRegistry } from './gifts/registry.ts';
 
 export interface GiftReceived {
-  readonly id: Gift['id'];
-  readonly name: Gift['name'];
-  readonly source: 'audience' | 'mobile';
+  readonly id: string;
+  readonly name: string;
+  readonly source: 'audience' | 'mobile' | 'debug';
   readonly receivedAt: number;
 }
 export interface AppEvents {
@@ -27,4 +27,14 @@ export class EventBus<TEvents extends object> {
   }
 }
 
-export const events = new EventBus<AppEvents>();
+/** All producers resolve gift metadata from the same registry. */
+export class GiftEvents extends EventBus<AppEvents> {
+  private readonly registry: GiftRegistry;
+  constructor(registry: GiftRegistry) { super(); this.registry = registry; }
+  receive(id: string, source: GiftReceived['source'], receivedAt = Date.now()): void {
+    const gift = this.registry.get(id);
+    if (!gift) throw new Error(`Unknown gift: ${id}`);
+    console.log('Gift received:', gift.name);
+    this.emit('gift:received', Object.freeze({id: gift.id, name: gift.name, source, receivedAt}));
+  }
+}

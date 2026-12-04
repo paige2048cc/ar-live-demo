@@ -1,3 +1,7 @@
+import { giftRegistry } from './gifts/catalog.ts';
+import { GiftEvents } from './events.ts';
+import { GiftParameters } from './gifts/parameters.ts';
+import { GiftScheduler } from './gifts/scheduler.ts';
 import './style.css';
 import { CameraError, getCameraAvailabilityError, startCamera, stopCamera, toCameraError } from './camera.ts';
 import { calculateStage } from './crop.ts';
@@ -14,13 +18,20 @@ const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('Application container is missing.');
 let measurement: StartupMeasurement | null = null;
 let firstPresented = false;
+const giftEvents = new GiftEvents(giftRegistry);
+const giftParameters = new GiftParameters(giftRegistry);
 const ui = createCameraLayout(root, (enteredAt) => {
   const current = measurement;
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (current && current === measurement) { current.recordRoomPresentation(enteredAt); current.logReport(); }
   }));
+}, giftRegistry, giftEvents);
+const gifts = new GiftScheduler(giftRegistry, giftEvents, giftParameters, () => {
+  if (!latestPerception) throw new Error('Camera stage is not ready.');
+  return latestPerception.stage;
 });
-const huds = ui.hudContainers.map((container) => new DebugHud(container));
+const huds = ui.hudContainers.map((container) => new DebugHud(container, {registry: giftRegistry, parameters: giftParameters, scheduler: gifts}));
+let debugGiftTriggered = false;
 // Keep the full camera input attached for Safari; only the canvas is visible.
 const video = document.createElement('video');
 video.className = 'source-video';
@@ -43,6 +54,12 @@ let handsRequested = false;
 const deferredTracking = new Set<number>();
 let stageDirty = true;
 let latestPerception: PerceptionResult | null = null;
+const unsubscribeGiftStatus = gifts.onChange(status => { ui.setGiftStatus(status); stageDirty = true; });
+function drawGift(timestampMs: number, perception: PerceptionResult): void {
+  if (!renderer || !gifts.needsFrame) return;
+  gifts.frame(timestampMs, {perception, stage: perception.stage, canvas: renderer.canvas,
+    context: renderer.drawingContext, get obstacles() { return ui.getObstacles(perception.stage); }});
+}
 const unsubscribeViewport = ui.onViewportChange(() => { stageDirty = true; });
 function prepare(): VisionPreload {
   if (!preparation || preparation.state === 'error' || preparation.state === 'disposed') preparation = preloadVisionResources();
@@ -59,11 +76,13 @@ function setState(next: AppState, message = ''): void {
 }
 
 function pauseLoop(): void {
+  gifts.pause();
   if (animationFrame !== null) cancelAnimationFrame(animationFrame);
   animationFrame = null;
 }
 
 function stop(): void {
+  void gifts.stop();
   measurement?.finish('canceled');
   pending?.abort();
   pending = null;
@@ -93,6 +112,7 @@ function tick(timestampMs: number): void {
   if (document.hidden || state !== 'running') return;
   try {
     lastFrameAt ??= timestampMs;
+    let painted = false;
     // Detect once on the full original video, then share that result downstream.
     if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0 &&
       Number.isFinite(video.currentTime) && video.currentTime !== lastVideoTime) {
@@ -103,9 +123,19 @@ function tick(timestampMs: number): void {
         const perception = vision ? vision.detect(video, timestampMs, stage) : waitingPerception(video, timestampMs, measurement ?? undefined, faceError, stage);
         latestPerception = perception; stageDirty = false;
         const crop = renderer.draw(video, ui.getViewportSize(), perception, ui.landmarks.checked);
-        presenter.present(renderer.canvas);
+        drawGift(timestampMs, perception);
+        presenter.present(renderer.canvas); painted = true;
         if (!firstPresented) {
           firstPresented = true;
+          gifts.setReady(true);
+          if (!debugGiftTriggered) {
+            debugGiftTriggered = true;
+            const giftId = new URLSearchParams(window.location.search).get('gift');
+            if (giftId) {
+              if (giftRegistry.get(giftId)) giftEvents.receive(giftId, 'debug');
+              else console.warn(`Unknown debug gift: ${giftId}`);
+            }
+          }
           measurement?.mark('cameraVisible');
           measurement?.logReport();
           const attempt = pending, currentMeasurement = measurement, assets = prepare();
@@ -140,14 +170,16 @@ function tick(timestampMs: number): void {
     }
     // Reproject the last result on resize even when the video has no new frame.
     // This never invokes models or adds another FPS sample.
-    if (stageDirty && latestPerception && renderer && presenter) {
+    if (!painted && (stageDirty || gifts.needsFrame) && latestPerception && renderer && presenter) {
       const stage = calculateStage(latestPerception.sourceSize, ui.getViewportSize());
       latestPerception = { ...latestPerception, stage };
       const crop = renderer.draw(video, stage, latestPerception, ui.landmarks.checked);
+      drawGift(timestampMs, latestPerception);
       presenter.present(renderer.canvas);
       for (const hud of huds) hud.update(latestPerception, crop, ui.debug.checked);
       stageDirty = false;
     }
+    if (ui.debug.checked) for (const hud of huds) hud.updateGifts(timestampMs);
     if (timestampMs - lastFrameAt >= FRAME_STALL_TIMEOUT_MS) throw new CameraError('stalled');
     animationFrame = requestAnimationFrame(tick);
   } catch (error) { fail(error); }
@@ -155,6 +187,7 @@ function tick(timestampMs: number): void {
 
 function resumeLoop(): void {
   if (animationFrame === null && state === 'running' && !document.hidden) {
+    gifts.resume();
     animationFrame = requestAnimationFrame(tick);
   }
 }
@@ -162,7 +195,7 @@ function resumeLoop(): void {
 async function start(): Promise<void> {
   if (state === 'loading' || state === 'running' || state === 'paused') return;
   measurement = new StartupMeasurement();
-  firstPresented = false;
+  firstPresented = false; debugGiftTriggered = false;
   const currentMeasurement = measurement;
   faceError = null; handsRequested = false;
   prepare();
@@ -222,7 +255,7 @@ video.addEventListener('error', () => { if (stream) fail(new CameraError('interr
 
 // Also covers back/forward cache: return to an explicit Start action.
 window.addEventListener('pagehide', () => { stop(); preparation?.dispose(); preparation = null; setState('idle'); });
-if (import.meta.hot) import.meta.hot.dispose(() => { stop(); unsubscribeViewport(); preparation?.dispose(); for (const hud of huds) hud.dispose(); ui.dispose(); });
+if (import.meta.hot) import.meta.hot.dispose(() => { stop(); void gifts.dispose(); unsubscribeGiftStatus(); unsubscribeViewport(); preparation?.dispose(); for (const hud of huds) hud.dispose(); ui.dispose(); });
 const availabilityError = getCameraAvailabilityError();
 if (availabilityError) setState('error', availabilityError.message);
 else prepare();

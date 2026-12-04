@@ -68,7 +68,8 @@ async function loaderFixture(createTask, fetchModel = async () => ({ ok: true, a
   } }).outputText, { context, importModuleDynamically: async () => mediapipe });
   const modeModule = module(downloadMode);
   const cropModule = module(await import('../src/crop.ts'));
-  await entry.link(name => name === './crop.ts' ? cropModule : name === './download-mode.ts' ? modeModule : config); await entry.evaluate();
+  const expressionsModule = module(await import('../src/shared/expressions.ts'));
+  await entry.link(name => name === './shared/expressions.ts' ? expressionsModule : name === './crop.ts' ? cropModule : name === './download-mode.ts' ? modeModule : config); await entry.evaluate();
   const begin = (signal, measurement) => entry.namespace.createVisionPipeline(signal, text => progress.push(text), measurement);
   return { begin, create: async (signal, measurement) => { const pipeline = await begin(signal, measurement); try { await pipeline.loadHands(signal, text => progress.push(text)); return pipeline; } catch (error) { pipeline.close(); throw error; } },
     progress, options, paths, filesets, expire: () => { for (const callback of [...timers.values()]) callback(); } };

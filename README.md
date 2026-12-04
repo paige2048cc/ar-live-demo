@@ -1,6 +1,6 @@
 # AR 直播互动 Demo
 
-面试作品技术骨架。Vite + 原生 TypeScript（strict），仅使用精确锁定的 `@mediapipe/tasks-vision`；按 M0–M5 逐项验收，每项独立提交。当前 N5 已按 Figma 还原 Feed / 观众直播间 / 礼物面板，并保留主播差异和 N2/N3 启动、舞台适配，等待用户验收；不实现玩法和特效。页面标题、权限说明、状态与错误提示全部使用英文（用户在 M1 前确认）。
+面试作品技术骨架。Vite + 原生 TypeScript（strict），仅使用精确锁定的 `@mediapipe/tasks-vision`；按 M0–M5 逐项验收，每项独立提交。当前已完成 N5 界面、X0 骨骼数据准备及礼物公共架构重构；现有礼物仍为占位行为，尚未实现 X1 玩法。页面标题、权限说明、状态与错误提示全部使用英文（用户在 M1 前确认）。
 
 ## 本地运行
 
@@ -36,7 +36,7 @@ npm test
 | 层 | 文件 | 职责 |
 | --- | --- | --- |
 | 感知 | `camera.ts`、`vision.ts` | 摄像头及唯一模型入口，输出统一感知结果 |
-| 效果 | `render.ts` | 读取感知结果，绘制一张非镜像离屏画布；未来扩展物理和粒子 |
+| 效果 | `render.ts`、`gifts/<id>/` | 读取感知结果，绘制一张非镜像离屏画布；未来扩展物理和粒子 |
 | 界面 | `views.ts`、`hud.ts`、`layout.ts` | 复制画布到视图；CSS 镜像；独立 DOM 文本与控件 |
 | 编排与共享 | `main.ts`、`config.ts`、`crop.ts`、`events.ts` | 生命周期、配置、裁切坐标换算、事件总线 |
 
@@ -46,7 +46,7 @@ npm test
 
 `normalizedToCropPixel` 将完整原始画面的归一化关键点换算到裁切后的输出画布像素；裁切外点返回 `null`，不修改原始点。M2 起的所有关键点绘制必须经过此函数。模型始终读取完整原始 video，而非裁切画布。
 
-主循环使用 requestAnimationFrame，只在 `video.currentTime` 改变时绘制；切后台取消循环，返回前台恢复；停止或离开页面释放轨道。取消授权等待后，晚到的 MediaStream 也会立即释放。摄像头轨道意外结束时提示重新连接。
+主循环使用 requestAnimationFrame，只在 `video.currentTime` 改变时调用模型；礼物动画与舞台变化可重绘缓存感知结果，不重复推理；切后台取消循环，返回前台恢复；停止或离开页面释放轨道。取消授权等待后，晚到的 MediaStream 也会立即释放。摄像头轨道意外结束时提示重新连接。
 
 ## Vercel 部署
 
@@ -304,3 +304,11 @@ N1 测量辅助：调试面板顶部提供 Copy results，复制本轮计时及�
 BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International
 
 模型数据经过简化、合并和重新对齐。署名与修改说明也已放入 How to play 面板。[官方许可说明](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
+
+## 独立礼物开发
+
+详见 [礼物开发约定](docs/gift-development.md)。礼物目录自动注册，礼物面板、事件入口、提示区和参数面板共用注册表。新增礼物只新增自己的 `src/gifts/<id>/index.ts`、实现和同源资源；不需要修改中央礼物名单、主循环或调试面板。
+
+`?gift=rose` 在用户开启摄像头、首个画面呈现后自动发送一次 Rose；每次重新开摄像头可再触发。它不会自动请求摄像头权限。现有占位礼物时长为 0，仍只发事件及显示 5 秒到达横幅；持续模式的队列、延时和资源生命周期已通过独立测试。
+
+公共模块：`shared/stage.ts` 提供舞台坐标及边界，`shared/expressions.ts` 提供感知层每会话基准及相对表情判断，`shared/obstacles.ts` 读取带视图标识的 DOM 障碍矩形。`crop.ts` 保留兼容导出。

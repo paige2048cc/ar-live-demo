@@ -20,6 +20,8 @@ export class SceneRenderer {
     this.context = context;
   }
 
+  get drawingContext(): CanvasRenderingContext2D { return this.context; }
+
   draw(video: HTMLVideoElement, viewport: Size, perception: PerceptionResult | null = null, showLandmarks = true): CropRegion {
     const stage = perception?.stage ?? calculateStage({ width: video.videoWidth, height: video.videoHeight }, viewport);
     const crop = stage.crop;
