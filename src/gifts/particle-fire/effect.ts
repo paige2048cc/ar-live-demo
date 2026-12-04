@@ -10,22 +10,6 @@ interface Dust extends Vec3 {
   color: number; phase: number;
 }
 const TAU = Math.PI * 2;
-// Plumes overlap from the lower silhouette up through the cheeks and crown.
-const HEAD_PLUMES = [
-  { x: -0.72, y: 0.07, z: 0.46, width: 1.19, height: 1.66, phase: 0.18, alpha: 0.77 },
-  { x: 0.65, y: 0.22, z: 0.54, width: 1.17, height: 1.58, phase: 1.11, alpha: 0.76 },
-  { x: -0.12, y: 0.41, z: 0.93, width: 1.64, height: 1.53, phase: 0.67, alpha: 0.91 },
-  { x: 0.10, y: -0.44, z: 0.51, width: 1.46, height: 1.74, phase: 1.44, alpha: 0.79 },
-  { x: -0.89, y: -0.46, z: -0.52, width: 1.02, height: 1.47, phase: 0.40, alpha: 0.51 },
-  { x: 0.88, y: -0.43, z: -0.50, width: 1.02, height: 1.54, phase: 1.25, alpha: 0.51 },
-] as const;
-const HEAD_GLOWS = [
-  { x: -0.59, y: -0.55, z: 0.48, color: 1, power: 0.32 },
-  { x: 0.49, y: -0.58, z: 0.65, color: 4, power: 0.33 },
-  { x: 0.05, y: -0.74, z: 0.84, color: 3, power: 0.42 },
-  { x: -0.07, y: -0.11, z: 1.02, color: 2, power: 0.32 },
-  { x: 0.52, y: 0.34, z: 0.76, color: 0, power: 0.24 },
-] as const;
 const clamp = (value: number, low = 0, high = 1): number => Math.min(high, Math.max(low, value));
 
 function makeAnchors(): GlyphAnchor[] {
@@ -96,9 +80,10 @@ export class ParticleFire {
     this.previous = pose;
     this.advance(dt, time, stage.width, stage.height);
 
-    ctx.globalCompositeOperation = 'screen';
+    if (alpha > 0.01) this.dimSurroundings(ctx, stage.width, stage.height, pose, alpha);
     const visibility = pose ? headOcclusion(pose) : () => 1;
     if (pose) this.drawHead(ctx, pose, time, alpha, density, visibility);
+    ctx.globalCompositeOperation = 'screen';
     for (const dust of this.active) {
       const opacity = alpha * (1 - dust.age / dust.lifetime) ** 1.7 * visibility(dust);
       if (opacity < 0.012) continue;
@@ -109,39 +94,45 @@ export class ParticleFire {
     return { count: this.active.length, tracking: pose?.opacity === 1 ? 'Tracking' : pose ? 'Fading' : 'Waiting for face' };
   }
 
+  private dimSurroundings(ctx: CanvasRenderingContext2D, width: number, height: number,
+    pose: HeadPose | null, alpha: number): void {
+    if (!pose) return;
+    const { x, y } = pose.center;
+    const shadow = ctx.createRadialGradient(x, y, pose.scale * 0.32,
+      x, y, Math.max(pose.scale * 1.55, Math.min(width, height) * 0.58));
+    shadow.addColorStop(0, 'rgba(6, 10, 28, 0.06)');
+    shadow.addColorStop(0.51, 'rgba(6, 10, 28, 0.20)');
+    shadow.addColorStop(1, 'rgba(6, 10, 28, 0.47)');
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = alpha * pose.opacity;
+    ctx.fillStyle = shadow;
+    ctx.fillRect(0, 0, width, height);
+  }
+
   private drawHead(ctx: CanvasRenderingContext2D, pose: HeadPose, time: number, alpha: number,
     density: number, visibility: (point: Vec3) => number): void {
     const gain = alpha * pose.opacity;
     const size = pose.scale;
-    // A translucent color layer stays legible on bright camera footage. Soft
-    // highlights use screen blending over it so fine detail remains visible.
+    const angle = Math.atan2(-pose.down.x, pose.down.y) * 0.42;
+    const middle = headPoint(pose, 0, -0.30, 0.31);
+    const yaw = Math.abs(pose.front.x) / Math.hypot(pose.front.x, pose.front.y, pose.front.z);
     ctx.globalCompositeOperation = 'source-over';
-    for (const plume of HEAD_PLUMES) {
-      const sway = Math.sin(time * 3.2 + plume.phase * 4);
-      const anchor = headPoint(pose, plume.x + sway * 0.15, plume.y, plume.z);
-      const visible = visibility(anchor);
-      this.plumes.draw(ctx, time + plume.phase, anchor.x, anchor.y, size * plume.width,
-        size * (plume.height + sway * 0.13), gain * plume.alpha * visible);
-    }
+    this.plumes.draw(ctx, time, middle.x, middle.y, size * (2.28 - 0.13 * yaw),
+      size * 2.85, angle, gain);
     ctx.globalCompositeOperation = 'screen';
-    for (const glow of HEAD_GLOWS) {
-      const point = headPoint(pose, glow.x, glow.y + Math.sin(time * 2 + glow.x) * 0.09, glow.z);
-      ctx.globalAlpha = gain * 0.68 * glow.power * visibility(point);
-      this.atlas.drawGlow(ctx, glow.color, point.x, point.y, size * 1.36, size * 1.49);
-    }
-    const glyphSize = clamp(size * 0.076, 5, 18);
-    const patchA = headPoint(pose, -0.26 + Math.sin(time * 1.7) * 0.25, 0.17, 0.94);
-    const patchB = headPoint(pose, 0.48 + Math.sin(time * 1.25) * 0.10, -0.43, 0.69);
+    const glyphSize = clamp(size * 0.086, 6, 19);
+    const patchA = headPoint(pose, 0.02 + Math.sin(time * 1.45) * 0.22, 0.40, 0.91);
+    const patchB = headPoint(pose, -0.40 + Math.sin(time * 1.25) * 0.10, -0.21, 0.79);
     for (let i = 0; i < this.anchors.length; i++) {
       const anchor = this.anchors[i]!;
       if ((i * 73 % 101) / 101 > density) continue;
       const wave = Math.sin(time * 4.3 + anchor.phase);
       const curl = Math.sin(time * 2.4 + anchor.y * 4 + anchor.z);
       const point = headPoint(pose, anchor.x + curl * 0.07, anchor.y - 0.045 * wave, anchor.z + curl * 0.08);
-      const center = Math.hypot((point.x - patchA.x) / (size * 0.37), (point.y - patchA.y) / (size * 0.49));
+      const center = Math.hypot((point.x - patchA.x) / (size * 0.43), (point.y - patchA.y) / (size * 0.54));
       const upper = Math.hypot((point.x - patchB.x) / (size * 0.27), (point.y - patchB.y) / (size * 0.31));
       const lit = clamp(1 - Math.min(center, upper * 1.15));
-      const opacity = visibility(point) * lit ** 0.8 * (0.62 + wave * 0.21);
+      const opacity = visibility(point) * lit ** 0.68 * (0.70 + wave * 0.19);
       if (opacity < 0.02) continue;
       ctx.globalAlpha = gain * opacity;
       this.atlas.drawGlyph(ctx, anchor.glyph, colorAt(anchor.y, anchor.z, curl),
