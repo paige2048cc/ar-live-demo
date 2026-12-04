@@ -6,6 +6,6 @@ export const FIRE = {
   poseSmoothingMs: 45,
   glyphCount: 230,
   dustLimit: 650,
-  dustPerSecond: 380,
+  dustPerSecond: 490,
   rampInMs: 720,
 } as const;

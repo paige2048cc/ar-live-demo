@@ -1,14 +1,24 @@
 import type { GiftFrame } from '../types.ts';
 import { COLORS, FireAtlas } from './atlas.ts';
 import { FIRE } from './config.ts';
+import { PlumeAtlas } from './plume.ts';
 import { HeadTracker, headOcclusion, headPoint, type HeadPose, type Vec3 } from './pose.ts';
 
 interface GlyphAnchor extends Vec3 { readonly phase: number; readonly glyph: number }
 interface Dust extends Vec3 {
   vx: number; vy: number; age: number; lifetime: number; size: number;
-  color: number; phase: number; glyph: number;
+  color: number; phase: number;
 }
 const TAU = Math.PI * 2;
+// Plumes overlap from the lower silhouette up through the cheeks and crown.
+const HEAD_PLUMES = [
+  { x: -0.72, y: 0.07, z: 0.46, width: 1.19, height: 1.66, phase: 0.18, alpha: 0.77 },
+  { x: 0.65, y: 0.22, z: 0.54, width: 1.17, height: 1.58, phase: 1.11, alpha: 0.76 },
+  { x: -0.12, y: 0.41, z: 0.93, width: 1.64, height: 1.53, phase: 0.67, alpha: 0.91 },
+  { x: 0.10, y: -0.44, z: 0.51, width: 1.46, height: 1.74, phase: 1.44, alpha: 0.79 },
+  { x: -0.89, y: -0.46, z: -0.52, width: 1.02, height: 1.47, phase: 0.40, alpha: 0.51 },
+  { x: 0.88, y: -0.43, z: -0.50, width: 1.02, height: 1.54, phase: 1.25, alpha: 0.51 },
+] as const;
 const HEAD_GLOWS = [
   { x: -0.59, y: -0.55, z: 0.48, color: 1, power: 0.32 },
   { x: 0.49, y: -0.58, z: 0.65, color: 4, power: 0.33 },
@@ -47,10 +57,11 @@ function colorAt(y: number, z: number, wave: number): number {
 export class ParticleFire {
   private readonly tracker = new HeadTracker();
   private readonly atlas = new FireAtlas();
+  private readonly plumes = new PlumeAtlas();
   private readonly anchors = makeAnchors();
   private readonly active: Dust[] = [];
   private readonly available: Dust[] = Array.from({ length: FIRE.dustLimit }, () =>
-    ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, age: 0, lifetime: 0, size: 0, color: 0, phase: 0, glyph: -1 }));
+    ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, age: 0, lifetime: 0, size: 0, color: 0, phase: 0 }));
   private emission = 0;
   private previous: HeadPose | null = null;
   private viewportWidth = 0;
@@ -91,14 +102,9 @@ export class ParticleFire {
     for (const dust of this.active) {
       const opacity = alpha * (1 - dust.age / dust.lifetime) ** 1.7 * visibility(dust);
       if (opacity < 0.012) continue;
-      if (dust.glyph >= 0) {
-        ctx.globalAlpha = opacity * 0.68;
-        this.atlas.drawGlyph(ctx, dust.glyph, dust.color, dust.x, dust.y, dust.size);
-      } else {
-        ctx.globalAlpha = opacity * 0.66;
-        ctx.fillStyle = COLORS[dust.color]!;
-        ctx.fillRect(dust.x, dust.y, dust.size, dust.size);
-      }
+      ctx.globalAlpha = opacity * 0.66;
+      ctx.fillStyle = COLORS[dust.color]!;
+      ctx.fillRect(dust.x, dust.y, dust.size, dust.size);
     }
     return { count: this.active.length, tracking: pose?.opacity === 1 ? 'Tracking' : pose ? 'Fading' : 'Waiting for face' };
   }
@@ -107,19 +113,35 @@ export class ParticleFire {
     density: number, visibility: (point: Vec3) => number): void {
     const gain = alpha * pose.opacity;
     const size = pose.scale;
+    // A translucent color layer stays legible on bright camera footage. Soft
+    // highlights use screen blending over it so fine detail remains visible.
+    ctx.globalCompositeOperation = 'source-over';
+    for (const plume of HEAD_PLUMES) {
+      const sway = Math.sin(time * 3.2 + plume.phase * 4);
+      const anchor = headPoint(pose, plume.x + sway * 0.15, plume.y, plume.z);
+      const visible = visibility(anchor);
+      this.plumes.draw(ctx, time + plume.phase, anchor.x, anchor.y, size * plume.width,
+        size * (plume.height + sway * 0.13), gain * plume.alpha * visible);
+    }
+    ctx.globalCompositeOperation = 'screen';
     for (const glow of HEAD_GLOWS) {
       const point = headPoint(pose, glow.x, glow.y + Math.sin(time * 2 + glow.x) * 0.09, glow.z);
-      ctx.globalAlpha = gain * glow.power * visibility(point);
+      ctx.globalAlpha = gain * 0.68 * glow.power * visibility(point);
       this.atlas.drawGlow(ctx, glow.color, point.x, point.y, size * 1.36, size * 1.49);
     }
-    const glyphSize = clamp(size * 0.119, 8, 27);
+    const glyphSize = clamp(size * 0.076, 5, 18);
+    const patchA = headPoint(pose, -0.26 + Math.sin(time * 1.7) * 0.25, 0.17, 0.94);
+    const patchB = headPoint(pose, 0.48 + Math.sin(time * 1.25) * 0.10, -0.43, 0.69);
     for (let i = 0; i < this.anchors.length; i++) {
       const anchor = this.anchors[i]!;
       if ((i * 73 % 101) / 101 > density) continue;
       const wave = Math.sin(time * 4.3 + anchor.phase);
       const curl = Math.sin(time * 2.4 + anchor.y * 4 + anchor.z);
       const point = headPoint(pose, anchor.x + curl * 0.07, anchor.y - 0.045 * wave, anchor.z + curl * 0.08);
-      const opacity = visibility(point) * (0.49 + wave * 0.26);
+      const center = Math.hypot((point.x - patchA.x) / (size * 0.37), (point.y - patchA.y) / (size * 0.49));
+      const upper = Math.hypot((point.x - patchB.x) / (size * 0.27), (point.y - patchB.y) / (size * 0.31));
+      const lit = clamp(1 - Math.min(center, upper * 1.15));
+      const opacity = visibility(point) * lit ** 0.8 * (0.62 + wave * 0.21);
       if (opacity < 0.02) continue;
       ctx.globalAlpha = gain * opacity;
       this.atlas.drawGlyph(ctx, anchor.glyph, colorAt(anchor.y, anchor.z, curl),
@@ -147,8 +169,7 @@ export class ParticleFire {
       dust.vy = inheritedY - pose.scale * (0.19 + Math.random() * 0.78);
       dust.age = 0; dust.lifetime = 0.38 + Math.random() * 1.03; dust.phase = angle;
       dust.color = colorAt(y, z, Math.sin(time + angle));
-      dust.glyph = Math.random() < 0.06 ? Math.floor(Math.random() * 8) : -1;
-      dust.size = dust.glyph >= 0 ? clamp(pose.scale * 0.07, 6, 19) : clamp(pose.scale * (0.004 + Math.random() * 0.008), 0.65, 2.1);
+      dust.size = clamp(pose.scale * (0.003 + Math.random() * 0.006), 0.55, 1.65);
       this.active.push(dust);
     }
   }
@@ -173,5 +194,6 @@ export class ParticleFire {
   dispose(): void {
     this.active.length = this.available.length = 0;
     this.atlas.dispose();
+    this.plumes.dispose();
   }
 }
