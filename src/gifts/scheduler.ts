@@ -102,6 +102,12 @@ export class GiftScheduler {
     });
     return run.exit;
   }
+  runDebugAction(id: string): void {
+    const run = this.current;
+    if (!run || run.gift.id !== id || run.phase !== 'active' || this.paused) return;
+    try { run.gift.onDebugAction?.(run.context); }
+    catch (error) { this.report(error); void this.finish(run); }
+  }
   frame(timestampMs: number, input: FrameInput): void {
     const run = this.current;
     if (!run || run.phase !== 'active' || this.paused || !this.ready) return;

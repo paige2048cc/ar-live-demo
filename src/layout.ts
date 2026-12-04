@@ -20,10 +20,11 @@ function viewMarkup(role: 'audience' | 'host'): string {
     <section class="hud" data-hud aria-label="${host ? 'Host' : 'Audience'} tracking debug panel" hidden></section><div class="paused-message" data-paused hidden>Preview paused</div><p class="face-message" data-face-message role="status" hidden>No face detected. Look toward the camera.</p>
   </div></div><figcaption><span data-session-status role="status">Camera off</span><span data-tracking-backend>Tracking off</span></figcaption></figure>`;
 }
-export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt: number) => void) | undefined, registry: GiftRegistry, events: GiftEvents) {
+export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt: number) => void) | undefined, registry: GiftRegistry, events: GiftEvents,
+  onGiftDebugAction: (id: string) => void) {
   const mobile = window.matchMedia('(max-width: 900px), (hover: none) and (pointer: coarse)');
   root.style.setProperty('--phone-ratio', String(DESKTOP_PHONE_ASPECT_RATIO));
-  root.innerHTML = `<header class="page-header"><a class="wordmark" href="/" aria-label="AR LIVE home">AR LIVE <span>DEMO</span></a><span>One camera. Two perspectives.</span></header><section class="workspace" aria-labelledby="page-title"><aside class="setup"><div class="intro"><h1 id="page-title">LIVE studio</h1><p>Preview the same scene from both sides of the room.</p></div><div class="actions"><button class="button" id="start" type="button">Start camera</button><button class="button button-secondary" id="stop" type="button" hidden>Stop camera</button><p class="permission-note">Camera only. No microphone.<br>Your video stays in this browser.</p></div><p id="loading-progress" role="status" hidden>Waiting for your camera…</p><details class="preview-tools" id="preview-tools" hidden><summary aria-label="Preview controls">${icon('room-icon-chevron-down',16)}<span>Preview controls</span></summary><div class="tracking-controls"><label><input type="checkbox" id="landmarks" checked> Show landmarks</label><label><input type="checkbox" id="debug"> Debug panel</label></div></details><button type="button" class="how-trigger" data-open-how aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><p class="notice" id="error" role="alert" hidden></p></aside><div class="view-grid">${viewMarkup('audience')}${viewMarkup('host')}</div></section><div class="rotate-message" role="status" hidden>Please rotate to portrait</div><footer class="page-footer">AR LIVE Demo · Camera and tracking stay on your device</footer>${giftPanelMarkup(registry.list())}${howToPlayMarkup()}`;
+  root.innerHTML = `<header class="page-header"><a class="wordmark" href="/" aria-label="AR LIVE home">AR LIVE <span>DEMO</span></a><span>One camera. Two perspectives.</span></header><section class="workspace" aria-labelledby="page-title"><aside class="setup"><div class="intro"><h1 id="page-title">LIVE studio</h1><p>Preview the same scene from both sides of the room.</p></div><div class="actions"><button class="button" id="start" type="button">Start camera</button><button class="button button-secondary" id="stop" type="button" hidden>Stop camera</button><p class="permission-note">Camera only. No microphone.<br>Your video stays in this browser.</p></div><p id="loading-progress" role="status" hidden>Waiting for your camera…</p><details class="preview-tools" id="preview-tools" hidden><summary aria-label="Preview controls">${icon('room-icon-chevron-down',16)}<span>Preview controls</span></summary><div class="tracking-controls"><label><input type="checkbox" id="landmarks" checked> Show landmarks</label><label><input type="checkbox" id="debug"> Debug panel</label><button type="button" id="gift-debug-action" hidden></button></div></details><button type="button" class="how-trigger" data-open-how aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><p class="notice" id="error" role="alert" hidden></p></aside><div class="view-grid">${viewMarkup('audience')}${viewMarkup('host')}</div></section><div class="rotate-message" role="status" hidden>Please rotate to portrait</div><footer class="page-footer">AR LIVE Demo · Camera and tracking stay on your device</footer>${giftPanelMarkup(registry.list())}${howToPlayMarkup()}`;
   function element<T extends HTMLElement>(selector: string): T {
     const node = root.querySelector<T>(selector);
     if (!node) throw new Error(`Missing interface element: ${selector}`);
@@ -31,6 +32,10 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   }
   const start = element<HTMLButtonElement>('#start'), stop = element<HTMLButtonElement>('#stop');
   const landmarks = element<HTMLInputElement>('#landmarks'), debug = element<HTMLInputElement>('#debug');
+  const debugAction = element<HTMLButtonElement>('#gift-debug-action');
+  debugAction.addEventListener('click', () => {
+    if (debugAction.dataset.giftId) onGiftDebugAction(debugAction.dataset.giftId);
+  });
   const tools = element<HTMLDetailsElement>('#preview-tools'), error = element('#error'), loading = element('#loading-progress');
   const audience = element<HTMLCanvasElement>('#audience-view'), host = element<HTMLCanvasElement>('#host-view');
   const hostViewport = element('[data-viewport="host"]'), audienceViewport = element('[data-viewport="audience"]');
@@ -178,6 +183,10 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   setState('idle'); setEntered(false);
   return { start, stop, views, hudContainers, landmarks, debug, getViewportSize,
     setGiftStatus(status: GiftStatus): void {
+      const gift = status.activeId && status.phase === 'active' ? registry.get(status.activeId) : undefined;
+      debugAction.hidden = !gift?.debugActionLabel;
+      debugAction.dataset.giftId = gift?.id ?? '';
+      debugAction.textContent = gift?.debugActionLabel ?? '';
       setAllText('[data-gift-prompt]', status.prompt);
       setAllText('[data-gift-queue]', status.waiting ? `${status.waiting} waiting` : '');
       setAllHidden('[data-gift-mode]', !status.activeId && status.waiting === 0);

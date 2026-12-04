@@ -13,6 +13,9 @@ precision highp float;
 in vec2 vUv;
 out vec4 color;
 uniform sampler2D uCamera;
+uniform highp sampler2D uHeight;
+uniform float uWaveRefraction;
+uniform float uWaveEdgeFade;
 uniform vec2 uAspect;
 uniform vec4 uCrop;
 uniform vec2 uFocus;
@@ -40,6 +43,19 @@ void main() {
   float edge = sqrt(max(0.0, 1.0 - dot(uFocus, uFocus) + projection * projection)) - projection;
   float t = min(length(delta) / max(edge, 0.00001), 1.0);
   vec2 source = uFocus + direction * edge * t * (1.0 + uStrength * t * t) / (1.0 + uStrength);
+  // Sample both sides of each axis in original-direction glass space.
+  if (radius < inner && uWaveRefraction > 0.0) {
+    vec2 gridSize = vec2(textureSize(uHeight, 0));
+    vec2 texel = 1.0 / gridSize;
+    vec2 uv = 0.5 + glass * 0.5 * (gridSize - 1.0) * texel;
+    vec2 dx = vec2(texel.x, 0.0), dy = vec2(0.0, texel.y);
+    vec2 gradient = vec2(
+      texture(uHeight, uv + dx).r - texture(uHeight, uv - dx).r,
+      texture(uHeight, uv + dy).r - texture(uHeight, uv - dy).r
+    ) * (gridSize - 1.0) * 0.25;
+    float edgeFade = 1.0 - smoothstep(uWaveEdgeFade, 1.0, radius / inner);
+    source += gradient * uWaveRefraction * edgeFade;
+  }
   vec2 mirrorUv = 0.5 + source * inner / (uFit * uAspect);
   vec2 cameraUv = uCrop.xy + mix(vUv, mirrorUv, uProgress) * uCrop.zw;
   vec3 image = texture(uCamera, cameraUv).rgb;

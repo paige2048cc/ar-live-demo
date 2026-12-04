@@ -26,17 +26,20 @@ export interface GiftFrame {
 export interface GiftMetadata {
   readonly id: string; readonly name: string; readonly price: number; readonly icon: string;
   readonly prompt: string; readonly durationMs: number; readonly order?: number;
+  readonly debugActionLabel?: string;
   readonly isAr: boolean; readonly interaction?: boolean; readonly parameters?: readonly GiftParameter[];
 }
 export interface GiftDefinition extends GiftMetadata {
   onEnter(context: GiftContext): void | Promise<void>;
   onFrame(frame: GiftFrame, context: GiftContext): void;
+  onDebugAction?(context: GiftContext): void;
   onExit(context: GiftContext): void | Promise<void>;
 }
 /** Typed per-run state; callbacks cannot accidentally share a previous run's resources. */
 export interface GiftImplementation<T> extends GiftMetadata {
   onEnter(context: GiftContext): T | Promise<T>;
   onFrame(frame: GiftFrame, state: T, context: GiftContext): void;
+  onDebugAction?(state: T, context: GiftContext): void;
   onExit(state: T | undefined, context: GiftContext): void | Promise<void>;
 }
 export function defineGift<T>(implementation: GiftImplementation<T>): GiftDefinition {
@@ -44,6 +47,10 @@ export function defineGift<T>(implementation: GiftImplementation<T>): GiftDefini
   return { ...implementation,
     async onEnter(context) { runs.set(context,{state:await implementation.onEnter(context)}); },
     onFrame(frame,context) { const run=runs.get(context); if(run) implementation.onFrame(frame,run.state,context); },
+    onDebugAction(context) {
+      const run = runs.get(context);
+      if (run) implementation.onDebugAction?.(run.state, context);
+    },
     async onExit(context) { const run=runs.get(context); runs.delete(context); await implementation.onExit(run?.state,context); },
   };
 }

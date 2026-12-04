@@ -1,7 +1,8 @@
-import { normalizedToStagePixel } from '../../shared/stage.ts';
+import { normalizedToStagePixel, type Point } from '../../shared/stage.ts';
 import type { ResourceScope } from '../resources.ts';
 import type { GiftFrame, ParameterValue } from '../types.ts';
-import { FISHEYE, FISHEYE_PARAMETERS, type FisheyeParameter } from './config.ts';
+import { FISHEYE, FISHEYE_PARAMETERS, HEIGHT_FIELD, fisheyeParameter, type FisheyeParameter } from './config.ts';
+import { MirrorHeightField } from './height-field.ts';
 import { fragmentShader, vertexShader } from './shader.ts';
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string, resources: ResourceScope) {
@@ -39,7 +40,10 @@ export function createFisheyeEffect(resources: ResourceScope) {
   const aspect = uniform('uAspect'), crop = uniform('uCrop'), focus = uniform('uFocus');
   const rim = uniform('uRim'), fit = uniform('uFit'), strength = uniform('uStrength');
   const progress = uniform('uProgress'), vignette = uniform('uVignette'), glare = uniform('uGlare');
+  const waveRefraction = uniform('uWaveRefraction');
   gl.uniform1i(uniform('uCamera'), 0);
+  gl.uniform1i(uniform('uHeight'), 1);
+  gl.uniform1f(uniform('uWaveEdgeFade'), HEIGHT_FIELD.edgeFadeStart);
   gl.uniform1f(uniform('uRadius'), FISHEYE.radius);
   gl.uniform3f(uniform('uBackground'), ...FISHEYE.background);
   gl.uniform3f(uniform('uRimColor'), ...FISHEYE.rimColor);
@@ -53,13 +57,25 @@ export function createFisheyeEffect(resources: ResourceScope) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
+  const field = new MirrorHeightField();
+  const heightTexture = gl.createTexture();
+  if (!heightTexture) throw new Error('Could not allocate the Fisheye Mirror height texture.');
+  resources.add(() => gl.deleteTexture(heightTexture));
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, heightTexture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, field.resolution, field.resolution, 0,
+    gl.RED, gl.FLOAT, new Float32Array(field.resolution ** 2));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.activeTexture(gl.TEXTURE0);
   let faceX = 0.5, faceY = 0.5;
   let previousVideoTime = -1, textureWidth = 0, textureHeight = 0;
   return {
+    press(position: Point, radius: number, depth: number) { field.press(position, radius, depth); },
     draw(frame: GiftFrame, parameters: Readonly<Record<string, ParameterValue>>) {
-      const options = Object.fromEntries(FISHEYE_PARAMETERS.map(({ id, default: fallback }) => [
-        id, typeof parameters[id] === 'number' ? parameters[id] : fallback,
-      ])) as Record<FisheyeParameter, number>;
+      const options = Object.fromEntries(FISHEYE_PARAMETERS.map(({ id }) => [id, fisheyeParameter(parameters, id)])) as Record<FisheyeParameter, number>;
       const { stage, video } = frame;
       const source = stage.crop;
       const entrance = Math.min(1, frame.elapsedMs / options.enterMs);
@@ -112,6 +128,13 @@ export function createFisheyeEffect(resources: ResourceScope) {
       gl.uniform1f(progress, blend);
       gl.uniform1f(vignette, options.vignette);
       gl.uniform1f(glare, options.glare);
+      const heights = field.advance(frame.deltaMs, options);
+      if (heights) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, field.resolution, field.resolution, gl.RED, gl.FLOAT, heights);
+        gl.activeTexture(gl.TEXTURE0);
+      }
+      gl.uniform1f(waveRefraction, field.active ? options.waveRefraction : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       frame.context.drawImage(surface, 0, 0, stage.width, stage.height);
     },
