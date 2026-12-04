@@ -42,8 +42,7 @@ export class HeadFireLayers {
     ctx.fillRect(near.x - pose.scale * 0.7, near.y - pose.scale * 0.55, pose.scale * 1.4, pose.scale * 1.47);
 
     ctx.globalCompositeOperation = 'source-over';
-    this.atlas.draw(ctx, roll, near.x, near.y, width * 0.89, height, angle, gain, this.nearMotion, density);
-    this.glyphs.draw(ctx, pose, roll, gain);
+    this.atlas.draw(ctx, roll, near.x, near.y, width * 0.89, height, angle, gain, this.nearMotion, density, this.glyphs);
   }
 
   private drawRear(ctx: CanvasRenderingContext2D, stage: Stage, pose: HeadPose, time: number,
