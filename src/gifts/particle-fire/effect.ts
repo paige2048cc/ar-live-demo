@@ -1,8 +1,7 @@
 import type { GiftFrame } from '../types.ts';
-import { COLORS, FireAtlas } from './atlas.ts';
-import { FIRE } from './config.ts';
-import { HeadVolume } from './volume.ts';
-import { HeadTracker, headOcclusion, headPoint, type HeadPose, type Vec3 } from './pose.ts';
+import { DUST_COLORS, FIRE } from './config.ts';
+import { PlumeAtlas } from './plume.ts';
+import { HeadTracker, headFireEnvelope, headOcclusion, headPoint, type HeadPose, type Vec3 } from './pose.ts';
 
 interface Dust extends Vec3 {
   vx: number; vy: number; age: number; lifetime: number; size: number;
@@ -21,8 +20,7 @@ function colorAt(y: number, z: number, wave: number): number {
 
 export class ParticleFire {
   private readonly tracker = new HeadTracker();
-  private readonly atlas = new FireAtlas();
-  private readonly volume = new HeadVolume();
+  private readonly plume = new PlumeAtlas();
   private readonly active: Dust[] = [];
   private readonly available: Dust[] = Array.from({ length: FIRE.dustLimit }, () =>
     ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, age: 0, lifetime: 0, size: 0, color: 0, phase: 0 }));
@@ -60,32 +58,34 @@ export class ParticleFire {
     this.previous = pose;
     this.advance(dt, time, stage.width, stage.height);
 
-    if (alpha > 0.01) this.dimSurroundings(ctx, stage.width, stage.height, pose, alpha);
+    if (alpha > 0.01) this.tintCamera(ctx, stage.width, stage.height, alpha);
     const visibility = pose ? headOcclusion(pose) : () => 1;
-    if (pose) this.volume.draw(ctx, this.atlas, pose, time, alpha * pose.opacity, density, visibility);
+    if (pose) {
+      const { center, width, height, angle } = headFireEnvelope(pose);
+      this.plume.draw(ctx, time, center.x, center.y, width, height, angle, alpha * pose.opacity);
+    }
     ctx.globalCompositeOperation = 'screen';
     for (const dust of this.active) {
       const opacity = alpha * (1 - dust.age / dust.lifetime) ** 1.25 * visibility(dust);
       if (opacity < 0.012) continue;
       ctx.globalAlpha = opacity * 0.91;
-      ctx.fillStyle = COLORS[dust.color]!;
+      ctx.fillStyle = DUST_COLORS[dust.color]!;
       ctx.fillRect(dust.x, dust.y, dust.size, dust.size);
     }
     return { count: this.active.length, tracking: pose?.opacity === 1 ? 'Tracking' : pose ? 'Fading' : 'Waiting for face' };
   }
 
-  private dimSurroundings(ctx: CanvasRenderingContext2D, width: number, height: number,
-    pose: HeadPose | null, alpha: number): void {
-    if (!pose) return;
-    const { x, y } = pose.center;
-    const shadow = ctx.createRadialGradient(x, y, pose.scale * 0.32,
-      x, y, Math.max(pose.scale * 1.55, Math.min(width, height) * 0.58));
-    shadow.addColorStop(0, 'rgba(6, 10, 28, 0.06)');
-    shadow.addColorStop(0.51, 'rgba(6, 10, 28, 0.20)');
-    shadow.addColorStop(1, 'rgba(6, 10, 28, 0.47)');
+  private tintCamera(ctx: CanvasRenderingContext2D, width: number, height: number, alpha: number): void {
+    const x = width * 0.5, y = height * 0.41;
+    const shade = ctx.createRadialGradient(x, y, Math.min(width, height) * 0.12,
+      x, y, Math.hypot(width, height) * 0.46);
+    shade.addColorStop(0, 'rgba(7, 13, 32, 0.51)');
+    shade.addColorStop(0.56, 'rgba(7, 13, 32, 0.60)');
+    shade.addColorStop(1, 'rgba(7, 13, 32, 0.72)');
+    // The camera gets the tint before the fire is drawn. DOM overlays stay readable.
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = alpha * pose.opacity;
-    ctx.fillStyle = shadow;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = shade;
     ctx.fillRect(0, 0, width, height);
   }
 
@@ -99,19 +99,17 @@ export class ParticleFire {
       const dust = this.available.pop();
       if (!dust) { this.emission = 0; return; }
       const angle = Math.random() * TAU;
-      const fromCrown = Math.random() < 0.15;
-      const y = fromCrown ? -0.73 - Math.random() * 0.18 : Math.random() * 1.33 - 0.58;
-      const radius = Math.sqrt(1 - y * y) * (1.03 + Math.random() * 0.19);
+      const y = Math.random() < 0.76 ? -Math.random() : Math.random() * 1.65 - 0.88;
+      const radius = Math.sqrt(1 - y * y) * (1.03 + Math.random() * 0.36);
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
-      // Seed the crown and rear of the skull, including hair outside the face oval.
-      const point = headPoint(pose, x * 1.10, y - 0.06, z < 0 ? z * 1.24 - 0.11 : z);
+      const point = headPoint(pose, x, y, z);
       dust.x = point.x; dust.y = point.y; dust.z = point.z;
       dust.vx = inheritedX + (x * 0.18 + (Math.random() - 0.5) * 0.36) * pose.scale;
-      dust.vy = inheritedY - pose.scale * (fromCrown ? 0.10 + Math.random() * 0.14 : 0.08 + Math.random() * 0.22);
-      dust.age = 0; dust.lifetime = 0.23 + Math.random() * 0.51; dust.phase = angle;
+      dust.vy = inheritedY - pose.scale * (0.19 + Math.random() * 0.78);
+      dust.age = 0; dust.lifetime = 0.38 + Math.random() * 1.03; dust.phase = angle;
       dust.color = colorAt(y, z, Math.sin(time + angle));
-      dust.size = clamp(pose.scale * (0.004 + Math.random() * 0.008), 0.65, 1.9);
+      dust.size = clamp(pose.scale * (0.0028 + Math.random() * 0.006), 0.45, 1.45);
       this.active.push(dust);
     }
   }
@@ -126,8 +124,8 @@ export class ParticleFire {
         this.available.push(dust);
         continue;
       }
-      dust.vx += (Math.sin(time * 4 + dust.phase + dust.y * 0.025) * 48 - dust.vx * 2.0) * dt;
-      dust.vy += (-16 - dust.vy * 0.52) * dt;
+      dust.vx += (Math.sin(time * 4 + dust.phase + dust.y * 0.025) * 92 - dust.vx * 1.8) * dt;
+      dust.vy += (-42 - dust.vy * 0.30) * dt;
       dust.x += dust.vx * dt;
       dust.y += dust.vy * dt;
     }
@@ -135,7 +133,6 @@ export class ParticleFire {
 
   dispose(): void {
     this.active.length = this.available.length = 0;
-    this.volume.dispose();
-    this.atlas.dispose();
+    this.plume.dispose();
   }
 }
