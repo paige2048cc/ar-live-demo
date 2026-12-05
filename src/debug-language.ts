@@ -1,6 +1,10 @@
 export type DebugLanguage = 'en' | 'zh-CN';
 
 const chinese: Readonly<Record<string, string>> = {
+  'Start camera': '开启摄像头', 'Stop camera': '关闭摄像头', 'Starting…': '正在启动…',
+  'Try again': '重试', Cancel: '取消', 'Camera off': '摄像头已关闭', 'Camera on': '摄像头已开启',
+  Connecting: '连接中', Paused: '已暂停', 'Preview unavailable': '预览不可用', 'Show landmarks': '显示关键点',
+  'Waiting for your camera…': '正在等待摄像头…',
   'Fisheye Mirror': '鱼眼镜', 'Close debug panel': '关闭调试面板', 'Hand press': '手指按压',
   'Facial expressions': '表情变形', 'Mirror appearance': '镜面外观',
   'Surface waves': '镜面涟漪', 'Live readings': '实时读数', 'More readings': '更多读数', 'Basic diagnostics': '基础诊断',

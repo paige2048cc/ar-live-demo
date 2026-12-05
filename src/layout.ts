@@ -1,3 +1,4 @@
+import { debugText, type DebugLanguage } from './debug-language.ts';
 import { DESKTOP_PHONE_ASPECT_RATIO } from './config.ts';
 import type { GiftEvents } from './events.ts';
 import type { GiftRegistry } from './gifts/registry.ts';
@@ -20,23 +21,49 @@ function viewMarkup(role: 'audience' | 'host'): string {
     <div class="paused-message" data-paused hidden>Preview paused</div><p class="face-message" data-face-message role="status" hidden>No face detected. Look toward the camera.</p>
   </div></div><figcaption><span data-session-status role="status">Camera off</span><span data-tracking-backend>Tracking off</span></figcaption></figure>`;
 }
-export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt: number) => void) | undefined, registry: GiftRegistry, events: GiftEvents,
-  onGiftDebugAction: (id: string) => void) {
+export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt: number) => void) | undefined, registry: GiftRegistry, events: GiftEvents) {
   const mobile = window.matchMedia('(max-width: 900px), (hover: none) and (pointer: coarse)');
   root.style.setProperty('--phone-ratio', String(DESKTOP_PHONE_ASPECT_RATIO));
-  root.innerHTML = `<header class="page-header"><a class="wordmark" href="/" aria-label="AR LIVE home">AR LIVE <span>DEMO</span></a><span>One camera. Two perspectives.</span></header><section class="workspace" aria-labelledby="page-title"><aside class="setup"><div class="intro"><h1 id="page-title">LIVE studio</h1><p>Preview the same scene from both sides of the room.</p></div><div class="actions"><button class="button" id="start" type="button">Start camera</button><button class="button button-secondary" id="stop" type="button" hidden>Stop camera</button><p class="permission-note">Camera only. No microphone.<br>Your video stays in this browser.</p></div><p id="loading-progress" role="status" hidden>Waiting for your camera…</p><details class="preview-tools" id="preview-tools" hidden><summary aria-label="Preview controls">${icon('room-icon-chevron-down',16)}<span>Preview controls</span></summary><div class="tracking-controls"><label><input type="checkbox" id="landmarks" checked> Show landmarks</label><label><input type="checkbox" id="debug"> Debug panel</label><button type="button" id="gift-debug-action" hidden></button></div></details><button type="button" class="how-trigger" data-open-how aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><p class="notice" id="error" role="alert" hidden></p></aside><div class="view-grid">${viewMarkup('audience')}${viewMarkup('host')}</div><aside class="debug-sidebar" data-hud aria-labelledby="debug-sidebar-title" hidden></aside></section><div class="rotate-message" role="status" hidden>Please rotate to portrait</div><footer class="page-footer">AR LIVE Demo · Camera and tracking stay on your device</footer>${giftPanelMarkup(registry.list())}${howToPlayMarkup()}`;
+  root.innerHTML = `
+    <header class="page-header">
+      <a class="wordmark" href="/" aria-label="AR LIVE home">AR LIVE <span>DEMO</span></a>
+      <span class="header-description">One camera. Two perspectives.</span>
+      <button type="button" class="debug-menu" id="debug-menu" aria-label="Debug panel" aria-controls="debug-sidebar" aria-expanded="false">
+        <span aria-hidden="true"></span>
+      </button>
+    </header>
+    <section class="workspace" aria-labelledby="page-title">
+      <aside class="setup"><div class="intro"><h1 id="page-title">LIVE studio</h1>
+        <p>Preview the same scene from both sides of the room.</p></div>
+        <button type="button" class="how-trigger" data-open-how aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button>
+      </aside>
+      <div class="view-grid">${viewMarkup('audience')}${viewMarkup('host')}</div>
+      <aside class="debug-sidebar" id="debug-sidebar" data-hud aria-labelledby="debug-sidebar-title" hidden>
+        <section class="debug-camera" data-debug-camera aria-labelledby="debug-camera-title">
+          <div class="debug-camera-row">
+            <div><h3 id="debug-camera-title">Camera</h3><p id="debug-camera-status">Camera off</p></div>
+            <button class="debug-camera-button" id="start" type="button">Start camera</button>
+            <button class="debug-camera-button debug-camera-stop" id="stop" type="button" hidden>Stop camera</button>
+          </div>
+          <p id="loading-progress" role="status" hidden>Waiting for your camera…</p>
+          <p class="notice" id="error" role="alert" hidden></p>
+          <label class="debug-landmarks"><span>Show landmarks</span><input type="checkbox" role="switch" id="landmarks" checked></label>
+        </section>
+      </aside>
+    </section>
+    <div class="rotate-message" role="status" hidden>Please rotate to portrait</div>
+    <footer class="page-footer">AR LIVE Demo · Camera and tracking stay on your device</footer>
+    ${giftPanelMarkup(registry.list())}${howToPlayMarkup()}`;
   function element<T extends HTMLElement>(selector: string): T {
     const node = root.querySelector<T>(selector);
     if (!node) throw new Error(`Missing interface element: ${selector}`);
     return node;
   }
   const start = element<HTMLButtonElement>('#start'), stop = element<HTMLButtonElement>('#stop');
-  const landmarks = element<HTMLInputElement>('#landmarks'), debug = element<HTMLInputElement>('#debug');
-  const debugAction = element<HTMLButtonElement>('#gift-debug-action');
-  debugAction.addEventListener('click', () => {
-    if (debugAction.dataset.giftId) onGiftDebugAction(debugAction.dataset.giftId);
-  });
-  const tools = element<HTMLDetailsElement>('#preview-tools'), error = element('#error'), loading = element('#loading-progress');
+  const landmarks = element<HTMLInputElement>('#landmarks');
+  const debugMenu = element<HTMLButtonElement>('#debug-menu');
+  const error = element('#error'), loading = element('#loading-progress');
+  const cameraStatus = element('#debug-camera-status');
   const audience = element<HTMLCanvasElement>('#audience-view'), host = element<HTMLCanvasElement>('#host-view');
   const hostViewport = element('[data-viewport="host"]'), audienceViewport = element('[data-viewport="audience"]');
   const hudContainers = [...root.querySelectorAll<HTMLElement>('[data-hud]')];
@@ -50,6 +77,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closeHow();
   });
   let active = false, entered = false, giftSource: 'audience' | 'mobile' = 'mobile', selected: string | null = null;
+  let debugOpen = false, debugLanguage: DebugLanguage = 'en', cameraState: AppState = 'idle';
   let commentIndex = 3;
   let noticeTimer: ReturnType<typeof window.setTimeout> | undefined;
   const setAllText = (selector: string, value: string): void => {
@@ -58,18 +86,37 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   const setAllHidden = (selector: string, hidden: boolean): void => {
     for (const node of root.querySelectorAll<HTMLElement>(selector)) node.hidden = hidden;
   };
-  const updateHudVisibility = (): void => {
-    const open = active && debug.checked;
+  const updateDebugPanel = (open: boolean): void => {
+    debugOpen = open;
     root.dataset.debugOpen = String(open);
-    debug.setAttribute('aria-expanded', String(open));
+    debugMenu.setAttribute('aria-expanded', String(open));
     for (const node of hudContainers) node.hidden = !open;
   };
-  root.addEventListener('debug-panel:close', () => {
-    debug.checked = false;
-    updateHudVisibility();
-    if (mobile.matches && !tools.open) tools.querySelector('summary')?.focus();
-    else debug.focus();
+  const updateCameraControls = (): void => {
+    const text = (value: string) => debugText(value, debugLanguage);
+    start.textContent = text(cameraState === 'loading' ? 'Starting…' : cameraState === 'error' ? 'Try again' : 'Start camera');
+    stop.textContent = text(cameraState === 'loading' ? 'Cancel' : 'Stop camera');
+    cameraStatus.textContent = text(({ idle: 'Camera off', loading: 'Connecting', running: 'Camera on',
+      paused: 'Paused', error: 'Preview unavailable' } as const)[cameraState]);
+  };
+  const closeDebugPanel = (): void => { updateDebugPanel(false); debugMenu.focus(); };
+  debugMenu.addEventListener('click', () => {
+    if (debugOpen) closeDebugPanel();
+    else {
+      updateDebugPanel(true);
+      hudContainers[0]?.querySelector<HTMLButtonElement>('.debug-close')?.focus();
+    }
   });
+  const handleDebugLanguage = (event: Event): void => {
+    debugLanguage = (event as CustomEvent<DebugLanguage>).detail;
+    updateCameraControls();
+  };
+  root.addEventListener('debug-panel:language', handleDebugLanguage);
+  root.addEventListener('debug-panel:close', closeDebugPanel);
+  const handleDebugEscape = (event: KeyboardEvent): void => {
+    if (debugOpen && event.key === 'Escape' && !dialog.open && !howDialog.open && !document.querySelector('.results-dialog[open]')) closeDebugPanel();
+  };
+  root.addEventListener('keydown', handleDebugEscape);
   const selectGift = (id: string | null): void => {
     selected = id;
     for (const tile of dialog.querySelectorAll<HTMLElement>('[data-tile]')) {
@@ -104,12 +151,11 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     for (const listener of viewportListeners) listener();
   };
   const observer = new ResizeObserver(viewportChanged); observer.observe(hostViewport);
-  const mediaChanged = (): void => { tools.open = !mobile.matches; closePanel(); viewportChanged(); };
+  const mediaChanged = (): void => { closePanel(); viewportChanged(); };
   mediaChanged(); mobile.addEventListener('change', mediaChanged);
   window.addEventListener('resize', viewportChanged);
   window.addEventListener('orientationchange', viewportChanged);
   window.visualViewport?.addEventListener('resize', viewportChanged);
-  debug.addEventListener('change', updateHudVisibility);
   element('#close-gifts').addEventListener('click', closePanel);
   dialog.addEventListener('close', () => { selectGift(null); root.dataset.gifts = 'closed'; });
   dialog.addEventListener('click', event => {
@@ -174,30 +220,27 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     if (active) { error.textContent = frame.tracking.error ?? ''; error.hidden = !frame.tracking.error; }
   }
   function setState(state: AppState, message = ''): void {
-    root.dataset.state = state; active = state === 'running' || state === 'paused';
+    cameraState = state; root.dataset.state = state; active = state === 'running' || state === 'paused';
     start.hidden = active; start.disabled = state === 'loading';
-    start.textContent = state === 'loading' ? 'Starting…' : state === 'error' ? 'Try again' : 'Start camera';
-    stop.hidden = !active && state !== 'loading'; stop.textContent = state === 'loading' ? 'Cancel' : 'Stop camera';
-    audience.hidden = host.hidden = !active; tools.hidden = !active; loading.hidden = state !== 'loading';
+    stop.hidden = !active && state !== 'loading';
+    updateCameraControls();
+    audience.hidden = host.hidden = !active; loading.hidden = state !== 'loading';
     for (const button of root.querySelectorAll<HTMLButtonElement>('[data-start-camera]')) { button.disabled = state === 'loading'; button.textContent = state === 'loading' ? 'Starting…' : state === 'error' ? 'Try again' : 'Tap to go LIVE'; }
     for (const button of root.querySelectorAll<HTMLButtonElement>('[data-end]')) { button.disabled = !active && state !== 'loading'; button.textContent = state === 'loading' ? 'Cancel' : 'End'; }
-    setAllHidden('[data-camera-guide]', active); setAllHidden('[data-placeholder]', active); setAllHidden('[data-paused]', state !== 'paused'); setAllHidden('[data-face-message]', true); updateHudVisibility();
+    setAllHidden('[data-camera-guide]', active); setAllHidden('[data-placeholder]', active); setAllHidden('[data-paused]', state !== 'paused'); setAllHidden('[data-face-message]', true);
     if (!active) { window.clearTimeout(noticeTimer); setAllText('[data-tracking-backend]', 'Tracking off'); setAllHidden('.gift-notice', true); }
     setAllText('[data-session-status]', ({ idle: 'Camera off', loading: 'Connecting', running: 'Camera on', paused: 'Paused', error: 'Preview unavailable' } as const)[state]);
     error.textContent = message; error.hidden = state !== 'error';
+    if (state === 'error' && message && !debugOpen) updateDebugPanel(true);
   }
   function getViewportSize(): Size {
     const bounds = hostViewport.getBoundingClientRect();
     return { width: Math.max(1, bounds.width), height: Math.max(1, bounds.height) };
   }
   const views: CanvasView[] = [{ canvas: audience, mirrored: false, enabled: () => !mobile.matches }, { canvas: host, mirrored: true }];
-  setState('idle'); setEntered(false);
-  return { start, stop, views, hudContainers, landmarks, debug, getViewportSize,
+  updateDebugPanel(false); setState('idle'); setEntered(false);
+  return { start, stop, views, hudContainers, landmarks, debug: { get checked() { return debugOpen; } }, getViewportSize,
     setGiftStatus(status: GiftStatus): void {
-      const gift = status.activeId && status.phase === 'active' ? registry.get(status.activeId) : undefined;
-      debugAction.hidden = !gift?.debugActionLabel;
-      debugAction.dataset.giftId = gift?.id ?? '';
-      debugAction.textContent = gift?.debugActionLabel ?? '';
       setAllText('[data-gift-prompt]', status.prompt);
       setAllText('[data-gift-queue]', status.waiting ? `${status.waiting} waiting` : '');
       setAllHidden('[data-gift-mode]', !status.activeId && status.waiting === 0);
@@ -209,5 +252,5 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
           rects: readObstacleRects(container, container.querySelectorAll('[data-gift-obstacle]'), stage)}));
     },
     onViewportChange(listener: () => void): () => void { viewportListeners.add(listener); return () => viewportListeners.delete(listener); }, setState, setProgress, setTracking,
-    dispose(): void { closePanel(); closeHow(); window.clearTimeout(noticeTimer); unsubscribeGift(); window.clearInterval(commentsTimer); root.removeEventListener('click', clicked); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); viewportListeners.clear(); } };
+    dispose(): void { closePanel(); closeHow(); window.clearTimeout(noticeTimer); unsubscribeGift(); window.clearInterval(commentsTimer); root.removeEventListener('click', clicked); root.removeEventListener('keydown', handleDebugEscape); root.removeEventListener('debug-panel:language', handleDebugLanguage); root.removeEventListener('debug-panel:close', closeDebugPanel); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); viewportListeners.clear(); } };
 }

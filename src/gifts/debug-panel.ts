@@ -102,8 +102,12 @@ export class GiftDebugPanel {
       for (const update of this.controls) update(values);
     };
     sync();
-    this.unsubscribe = services.parameters.onChange(sync);
-    this.update(0);
+    const unsubscribeParameters = services.parameters.onChange(sync);
+    const unsubscribeStatus = services.scheduler.onChange(() => {
+      this.lastUpdate = -Infinity;
+      this.update(performance.now());
+    });
+    this.unsubscribe = () => { unsubscribeParameters(); unsubscribeStatus(); };
   }
 
   private label(node: HTMLElement, text: string): void {

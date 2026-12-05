@@ -25,7 +25,7 @@ const ui = createCameraLayout(root, (enteredAt) => {
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (current && current === measurement) { current.recordRoomPresentation(enteredAt); current.logReport(); }
   }));
-}, giftRegistry, giftEvents, id => gifts.runDebugAction(id));
+}, giftRegistry, giftEvents);
 const gifts = new GiftScheduler(giftRegistry, giftEvents, giftParameters, () => {
   if (!latestPerception) throw new Error('Camera stage is not ready.');
   return latestPerception.stage;

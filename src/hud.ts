@@ -74,6 +74,8 @@ export class DebugHud {
   private readonly gifts: GiftDebugPanel | null;
 
   constructor(container: HTMLElement, giftServices?: GiftDebugServices) {
+    const camera = giftServices ? container.querySelector<HTMLElement>('[data-debug-camera]') : null;
+    camera?.remove();
     const prefix = `hud-${DebugHud.nextId++}`;
     container.innerHTML = `
       <div class="hud-heading"><h2>Tracking diagnostics</h2><span data-stat="delegate">—</span></div>
@@ -112,26 +114,38 @@ export class DebugHud {
       summary.textContent = 'Basic diagnostics';
       basic.append(summary, ...Array.from(container.childNodes));
       const translateBasic = localizeDebugMarkup(basic);
+      const translateCamera = camera && localizeDebugMarkup(camera);
 
       const header = document.createElement('header');
       header.className = 'debug-header';
       const title = document.createElement('h2');
       title.id = 'debug-sidebar-title';
-      const name = giftServices.registry.get('fisheye')?.name ?? 'Fisheye Mirror';
+      const gift = giftServices.registry.get('fisheye');
+      const name = gift?.name ?? 'Fisheye Mirror';
+      if (gift) {
+        const icon = document.createElement('img');
+        icon.className = 'debug-gift-icon';
+        icon.src = gift.icon;
+        icon.alt = '';
+        header.append(icon);
+      }
       const language = document.createElement('button');
       language.type = 'button';
       language.className = 'debug-button debug-language';
       const close = document.createElement('button');
       close.type = 'button';
       close.className = 'debug-button debug-close';
-      close.textContent = '×';
+      close.append(document.createElement('span'));
+      close.firstElementChild?.setAttribute('aria-hidden', 'true');
       close.addEventListener('click', () => container.dispatchEvent(new Event('debug-panel:close', { bubbles: true })));
       header.append(title, language, close);
       const sections = document.createElement('div');
       sections.className = 'debug-sections';
       this.gifts = new GiftDebugPanel(sections, giftServices);
       sections.append(basic);
-      container.append(header, sections);
+      container.append(header);
+      if (camera) container.append(camera);
+      container.append(sections);
       const syncLanguage = () => {
         title.textContent = this.t(name);
         container.lang = this.language;
@@ -140,6 +154,8 @@ export class DebugHud {
         language.setAttribute('aria-label', this.language === 'en' ? '切换为中文' : 'Switch to English');
         close.setAttribute('aria-label', this.t('Close debug panel'));
         translateBasic(this.language);
+        translateCamera?.(this.language);
+        container.dispatchEvent(new CustomEvent('debug-panel:language', { detail: this.language, bubbles: true }));
         this.gifts?.setLanguage(this.language);
         this.lastUpdate = -Infinity;
         if (this.latest) this.update(this.latest.frame, this.latest.crop);
