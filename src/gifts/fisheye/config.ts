@@ -73,8 +73,6 @@ export const FISHEYE = {
   rimColor: [0.92, 0.09, 0.105],
 } as const;
 
-export const FISHEYE_LIKES = { mobileLikeIntervalMs: 1500 } as const;
-
 export const HEIGHT_FIELD = {
   resolution: 64,
   stepMs: 1000 / 120,

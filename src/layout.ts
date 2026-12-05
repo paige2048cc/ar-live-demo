@@ -1,4 +1,4 @@
-import { FISHEYE_LIKES } from './gifts/fisheye/config.ts';
+import { floatLike, TapLikes } from './gifts/tap-likes.ts';
 import { debugText, type DebugLanguage } from './debug-language.ts';
 import { DESKTOP_PHONE_ASPECT_RATIO } from './config.ts';
 import type { GiftEvents } from './events.ts';
@@ -17,6 +17,7 @@ function viewMarkup(role: 'audience' | 'host'): string {
   return `<figure class="view-card ${role}-view" aria-label="${host ? 'Host' : 'Audience'} view"><div class="view-heading"><h2>${host ? 'Host' : 'Audience'} view</h2><span>${host ? 'Mirrored' : 'Original'}</span></div><div class="phone-frame"><div class="portrait" data-viewport="${role}">
     <img class="stream-placeholder" src="/assets/media/feed-live-stream.png" alt="" data-placeholder>
     <canvas id="${role}-view" aria-label="${host ? 'Mirrored host' : 'Non-mirrored audience'} camera preview" hidden></canvas>
+    <div class="floating-likes" data-floating-likes aria-hidden="true"></div>
     <div class="stream-scrim" aria-hidden="true"></div><div class="phone-status" aria-hidden="true">${icon('room-mobile-status-bar')}</div>
     ${host ? '' : feedMarkup()}${roomMarkup(host)}
     <div class="paused-message" data-paused hidden>Preview paused</div><p class="face-message" data-face-message role="status" hidden>No face detected. Look toward the camera.</p>
@@ -76,7 +77,29 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   });
   let active = false, entered = false, giftSource: 'audience' | 'mobile' = 'mobile', selected: string | null = null;
   let debugOpen = false, debugLanguage: DebugLanguage = 'en', cameraState: AppState = 'idle';
-  let mirrorLikesActive = false;
+  let mirrorLikesActive = false, mirrorLikes = 0;
+  const audienceTaps = new TapLikes(), mobileTaps = new TapLikes();
+  const audienceHearts = element<HTMLElement>('[data-viewport="audience"] [data-floating-likes]');
+  const hostHearts = element<HTMLElement>('[data-viewport="host"] [data-floating-likes]');
+  const canLike = () => mirrorLikesActive && active && !document.hidden;
+  const sendLike = (point: { x: number; y: number }): void => {
+    events.like();
+    if (!mobile.matches && entered) floatLike(audienceHearts, point, mirrorLikes);
+    floatLike(hostHearts, mobile.matches ? point : { x: 1 - point.x, y: point.y }, mirrorLikes);
+  };
+  const onPictureTap = (event: MouseEvent): void => {
+    if (!canLike() || event.button !== 0 || !(event.target instanceof Element) ||
+        event.target.closest('button, input, a, label, select, textarea, summary')) return;
+    const viewport = mobile.matches ? hostViewport : audienceViewport;
+    if ((!mobile.matches && !entered) || !viewport.contains(event.target)) return;
+    const taps = mobile.matches ? mobileTaps : audienceTaps;
+    const point = { x: event.clientX, y: event.clientY };
+    if (!taps.tap(point, event.timeStamp)) return;
+    const bounds = viewport.getBoundingClientRect();
+    if (bounds.width > 0 && bounds.height > 0) {
+      sendLike({ x: (point.x - bounds.left) / bounds.width, y: (point.y - bounds.top) / bounds.height });
+    }
+  };
   let commentIndex = 3;
   let noticeTimer: ReturnType<typeof window.setTimeout> | undefined;
   const setAllText = (selector: string, value: string): void => {
@@ -174,6 +197,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   });
   const clicked = (event: MouseEvent): void => {
     if (!(event.target instanceof Element)) return;
+    onPictureTap(event);
     const button = event.target.closest<HTMLButtonElement>('button');
     if (!button || !root.contains(button)) return;
     if (button.hasAttribute('data-open-how')) { positionPanel(); if (!howDialog.open) howDialog.showModal(); }
@@ -185,8 +209,8 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
       giftSource = button.dataset.openGifts === 'audience' ? 'audience' : 'mobile';
       positionPanel(); selectGift(null); root.dataset.gifts = 'open'; if (!dialog.open) dialog.showModal();
     }
-    if (mirrorLikesActive && active && !document.hidden &&
-        (button.dataset.like === 'mobile' && mobile.matches || button.dataset.like === 'audience' && entered && !mobile.matches)) events.like();
+    if (canLike() && (button.dataset.like === 'mobile' && mobile.matches ||
+        button.dataset.like === 'audience' && entered && !mobile.matches)) sendLike({ x: .90, y: .78 });
     if (button.dataset.selectGift) selectGift(button.dataset.selectGift);
     const gift = registry.get(button.dataset.sendGift ?? '');
     if (gift && gift.id === selected) {
@@ -195,9 +219,6 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     }
   };
   root.addEventListener('click', clicked);
-  const mobileLikesTimer = window.setInterval(() => {
-    if (mirrorLikesActive && active && mobile.matches && !document.hidden) events.like();
-  }, FISHEYE_LIKES.mobileLikeIntervalMs);
   // UI-only comment placeholders. Each view gets its own readable DOM layer.
   const commentsTimer = window.setInterval(() => {
     if (document.hidden || dialog.open) return;
@@ -247,8 +268,14 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     setGiftStatus(status: GiftStatus): void {
       mirrorLikesActive = status.activeId === 'fisheye' &&
         (status.phase === 'entering' || status.phase === 'active');
+      root.dataset.tapLikes = String(mirrorLikesActive);
+      if (!mirrorLikesActive) {
+        audienceTaps.reset(); mobileTaps.reset();
+        audienceHearts.replaceChildren(); hostHearts.replaceChildren();
+      }
+      mirrorLikes = status.audienceLikes;
       setAllHidden('[data-like]', !mirrorLikesActive);
-      setAllText('[data-mirror-likes]', String(status.audienceLikes));
+      setAllText('[data-mirror-likes]', String(mirrorLikes));
       setAllText('[data-gift-prompt]', status.prompt);
       setAllText('[data-gift-queue]', status.waiting ? `${status.waiting} waiting` : '');
       setAllHidden('[data-gift-mode]', !status.activeId && status.waiting === 0);
@@ -260,5 +287,5 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
           rects: readObstacleRects(container, container.querySelectorAll('[data-gift-obstacle]'), stage)}));
     },
     onViewportChange(listener: () => void): () => void { viewportListeners.add(listener); return () => viewportListeners.delete(listener); }, setState, setProgress, setTracking,
-    dispose(): void { closePanel(); closeHow(); window.clearTimeout(noticeTimer); unsubscribeGift(); window.clearInterval(commentsTimer); window.clearInterval(mobileLikesTimer); root.removeEventListener('click', clicked); root.removeEventListener('keydown', handleDebugEscape); root.removeEventListener('debug-panel:language', handleDebugLanguage); root.removeEventListener('debug-panel:close', closeDebugPanel); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); viewportListeners.clear(); } };
+    dispose(): void { closePanel(); closeHow(); window.clearTimeout(noticeTimer); unsubscribeGift(); window.clearInterval(commentsTimer); root.removeEventListener('click', clicked); root.removeEventListener('keydown', handleDebugEscape); root.removeEventListener('debug-panel:language', handleDebugLanguage); root.removeEventListener('debug-panel:close', closeDebugPanel); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); viewportListeners.clear(); } };
 }

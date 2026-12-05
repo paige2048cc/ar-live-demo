@@ -340,3 +340,25 @@ figcaption { margin-top:10px; display:flex; justify-content:space-between; gap:4
 @media (max-width: 900px), (hover: none) and (pointer: coarse) {
   .room-like[data-like="mobile"] { display: inline-flex; min-height: 44px; }
 }
+
+[data-tap-likes="true"] .portrait { touch-action: manipulation; }
+.floating-likes { position: absolute; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; }
+.floating-like {
+  position: absolute; display: block; color: #ff5579;
+  font: 600 clamp(24px, calc(30 * var(--u)), 34px)/1 system-ui, sans-serif;
+  animation: mirror-like-float 1.15s ease-out both;
+}
+@keyframes mirror-like-float {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.7); }
+  12% { opacity: 1; transform: translate(-50%, -90%) scale(1); }
+  38% { opacity: .96; transform: translate(calc(-50% + var(--like-sway)), -210%) rotate(-9deg); }
+  70% { opacity: .58; transform: translate(calc(-50% - var(--like-sway) * .4), -390%) rotate(10deg); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--like-sway) * .6), -540%) scale(.72); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .floating-like { animation: mirror-like-fade .5s linear both !important; }
+  @keyframes mirror-like-fade {
+    from { opacity: 1; transform: translate(-50%, -50%); }
+    to { opacity: 0; transform: translate(-50%, -50%); }
+  }
+}
