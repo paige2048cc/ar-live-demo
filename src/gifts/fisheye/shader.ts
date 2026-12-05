@@ -35,7 +35,7 @@ uniform vec4 uRightEye;
 uniform vec4 uPucker;
 uniform vec4 uAngry;
 uniform vec4 uPokes[2];
-uniform vec2 uPokeAxes[2];
+uniform vec3 uPokeShape[2];
 
 
 ${surfaceShader}
@@ -63,8 +63,8 @@ void main() {
   vec2 slope = baseGradient(glass, uFocus, uStrength) + localSlope;
   if (radius < inner && (uPokes[0].w > 0.0 || uPokes[1].w > 0.0)) {
     vec3 support = rimSupport(glass);
-    vec2 loadSlope = pressGradient(glass, uPokes[0], uPokeAxes[0], support) +
-      pressGradient(glass, uPokes[1], uPokeAxes[1], support);
+    vec2 loadSlope = pressGradient(glass, uPokes[0], uPokeShape[0], support) +
+      pressGradient(glass, uPokes[1], uPokeShape[1], support);
     slope += pressReflection(glass, localSlope, loadSlope);
   }
   vec2 surfaceSample = mix(glass * uFit, glass + slope, uProgress);

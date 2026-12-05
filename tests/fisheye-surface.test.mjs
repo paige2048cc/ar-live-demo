@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FISHEYE_PARAMETERS, SURFACE } from '../src/gifts/fisheye/config.ts';
-import { glassSample, interiorSamples, locateSample, magnificationAt, pressDepth, pressMeanCurvature, pressSurface } from '../src/gifts/fisheye/surface.ts';
+import { glassSample, interiorSamples, locateSample, magnificationAt, pressBuckling, pressDepth, pressMeanCurvature, pressSurface } from '../src/gifts/fisheye/surface.ts';
 
 const focus = { x: 0, y: 0 };
 const fit = .46;
 const map = (expressions = [], presses = []) => point => glassSample(point, focus, .33, expressions, presses, fit, 1);
-const press = (x, y, radius, strength) => ({ lobe: [x, y, radius, pressDepth(strength)], axis: {x: 0, y: 1} });
+const press = (x, y, radius, strength) => {
+  const center = { x, y }, depth = pressDepth(strength, center);
+  return { lobe: [x, y, radius, depth], axis: {x: 0, y: 1}, buckling: pressBuckling(depth, center) };
+};
 
 test('the clamped height field fixes both height and slope at the rim', () => {
   const centered = press(0, 0, .24, .7);
@@ -19,7 +22,8 @@ test('the clamped height field fixes both height and slope at the rim', () => {
 });
 
 test('the analytic gradient matches numerical derivatives at a noncentral press', () => {
-  const contact = press(.84, -.09, .3, .85);
+  const contact = press(.77, -.09, .3, 1.18);
+  assert.ok(contact.buckling > 0);
   const p = {x: .79, y: -.14};
   const estimate = axis => {
     const h = 1e-5;
@@ -68,4 +72,29 @@ test('regional samples cover a polygon interior and omit the bounding-box corner
   const samples = interiorSamples([{x:0,y:1},{x:1,y:0},{x:2,y:1},{x:1,y:2}]);
   assert.ok(samples.length > 1 && samples.length < 25);
   assert.ok(samples.every(({x,y}) => Math.abs(x-1) + Math.abs(y-1) <= 1));
+});
+
+
+test('higher load increases depth and buckling while the rim raises the effective threshold', () => {
+  const light = press(0, 0, .3, .50), near = press(0, 0, .3, .86), hard = press(0, 0, .3, 1.26);
+  const edge = press(.9, 0, .3, .86);
+  assert.equal(light.buckling, 0);
+  assert.ok(near.buckling > 0 && hard.buckling > near.buckling);
+  assert.ok(edge.buckling < near.buckling);
+  const elasticNear = SURFACE.pressDepthGain * .86 / (SURFACE.pressDepthKnee + .86);
+  assert.ok(near.lobe[3] > elasticNear);
+  assert.ok(pressSurface(focus, hard).height < pressSurface(focus, near).height);
+});
+
+test('buckling breaks symmetry continuously and is anchored to the contact orientation', () => {
+  const pressure = press(0, 0, .42, .99);
+  const plain = { ...pressure, buckling: 0 };
+  const a = { x: 0, y: .32 }, b = { x: 0, y: -.32 };
+  assert.equal(pressSurface(a, plain).height, pressSurface(b, plain).height);
+  assert.ok(Math.abs(pressSurface(a, pressure).height - pressSurface(b, pressure).height) > .12 * Math.abs(pressSurface(a, plain).height));
+  const rotated = { ...pressure, axis: { x: 1, y: 0 } };
+  assert.equal(pressSurface(a, pressure).height, pressSurface({x: .32, y: 0}, rotated).height);
+  const threshold = SURFACE.shellCurvature * SURFACE.bucklingCurvatureRatio * 2 / (1 + SURFACE.crossFingerMetric);
+  assert.ok(pressBuckling(threshold - 1e-5, focus) < 1e-8);
+  assert.ok(pressBuckling(threshold + 1e-5, focus) < 1e-7);
 });

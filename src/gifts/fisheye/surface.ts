@@ -6,6 +6,7 @@ export const EMPTY_LOBE: SurfaceLobe = [0, 0, 1, 0];
 export interface SurfacePress {
   readonly lobe: SurfaceLobe;
   readonly axis: Point;
+  readonly buckling: number;
 }
 export type SurfaceMap = (point: Point) => Point;
 
@@ -33,7 +34,8 @@ vec3 rimSupport(vec2 point) {
   return vec3(t * t * (3.0 - 2.0 * t), -12.0 * t * (1.0 - t) * point / ${SURFACE.rimSupportWidth});
 }
 
-vec2 pressGradient(vec2 point, vec4 press, vec2 axis, vec3 support) {
+vec2 pressGradient(vec2 point, vec4 press, vec3 shape, vec3 support) {
+  vec2 axis = shape.xy;
   if (press.w <= 0.0 || support.x <= 0.0) return vec2(0.0);
   vec2 delta = point - press.xy;
   vec2 across = vec2(-axis.y, axis.x);
@@ -43,7 +45,18 @@ vec2 pressGradient(vec2 point, vec4 press, vec2 axis, vec3 support) {
   if (falloff <= 0.0) return vec2(0.0);
   float shoulder = press.w * falloff * falloff;
   float height = -shoulder * radius * radius * falloff / 6.0;
-  return shoulder * oriented * support.x + height * support.yz;
+  vec2 slope = shoulder * oriented;
+  if (shape.z > 0.0) {
+    // The lowest added non-axisymmetric mode is a three-lobed ridge.
+    // Evaluate its polynomial and gradient in the hand's local basis.
+    float u = dot(delta, axis) / radius;
+    float v = dot(delta, across) / radius;
+    float mode = u * (u * u - 3.0 * v * v);
+    vec2 modeGradient = (3.0 * (u * u - v * v) * axis - 6.0 * u * v * across) / radius;
+    slope = slope * (1.0 + shape.z * mode) + height * shape.z * modeGradient;
+    height *= 1.0 + shape.z * mode;
+  }
+  return slope * support.x + height * support.yz;
 }
 
 vec2 reflectedTilt(vec2 slope) {
@@ -73,13 +86,30 @@ function gaussianGradient(point: Point, lobe: SurfaceLobe, shear = 0): Point {
   return { x: ux * weight, y: uy * weight };
 }
 
-export function pressDepth(strength: number): number {
-  return SURFACE.pressDepthGain * strength / (SURFACE.pressDepthKnee + strength);
+function edgeSupport(point: Point): number {
+  return Math.max(0, Math.min(1, (1 - point.x ** 2 - point.y ** 2) / SURFACE.rimSupportWidth));
+}
+
+export function pressDepth(strength: number, center: Point = { x: 0, y: 0 }): number {
+  const elasticDepth = SURFACE.pressDepthGain * strength / (SURFACE.pressDepthKnee + strength);
+  const t = edgeSupport(center);
+  const supportedCurvature = elasticDepth * t * t * (3 - 2 * t) * (1 + SURFACE.crossFingerMetric) / 2;
+  const excess = Math.max(0, supportedCurvature - SURFACE.shellCurvature);
+  // A reversed patch becomes more compliant under additional load. The
+  // smooth, bounded term leaves the original light-press response intact.
+  return elasticDepth + SURFACE.postInversionCompliance * excess ** 2 / (excess ** 2 + SURFACE.complianceRamp ** 2);
+}
+
+export function pressBuckling(depth: number, center: Point): number {
+  const t = edgeSupport(center);
+  const supportedCurvature = depth * t * t * (3 - 2 * t) * (1 + SURFACE.crossFingerMetric) / 2;
+  const excess = Math.max(0, supportedCurvature - SURFACE.shellCurvature * SURFACE.bucklingCurvatureRatio);
+  return SURFACE.maxBucklingAmplitude * excess ** 2 / (excess ** 2 + SURFACE.bucklingRamp ** 2);
 }
 
 export function pressSurface(point: Point, press: SurfacePress): { height: number; gradient: Point } {
   const [x, y, size, depth] = press.lobe;
-  const t = Math.max(0, Math.min(1, (1 - point.x ** 2 - point.y ** 2) / SURFACE.rimSupportWidth));
+  const t = edgeSupport(point);
   const support = t * t * (3 - 2 * t);
   const dx = point.x - x, dy = point.y - y;
   const across = dx * -press.axis.y + dy * press.axis.x;
@@ -89,13 +119,25 @@ export function pressSurface(point: Point, press: SurfacePress): { height: numbe
   const falloff = 1 - (dx * ux + dy * uy) / (radius * radius);
   if (depth <= 0 || support <= 0 || falloff <= 0) return { height: 0, gradient: { x: 0, y: 0 } };
   const shoulder = depth * falloff ** 2;
-  const height = -shoulder * radius ** 2 * falloff / 6;
+  let height = -shoulder * radius ** 2 * falloff / 6;
+  let slopeX = shoulder * ux, slopeY = shoulder * uy;
+  if (press.buckling > 0) {
+    const u = (dx * press.axis.x + dy * press.axis.y) / radius;
+    const v = across / radius;
+    const amplitude = 1 + press.buckling * u * (u * u - 3 * v * v);
+    const alongSlope = 3 * (u * u - v * v) / radius, acrossSlope = -6 * u * v / radius;
+    const modeX = alongSlope * press.axis.x - acrossSlope * press.axis.y;
+    const modeY = alongSlope * press.axis.y + acrossSlope * press.axis.x;
+    slopeX = slopeX * amplitude + height * press.buckling * modeX;
+    slopeY = slopeY * amplitude + height * press.buckling * modeY;
+    height *= amplitude;
+  }
   const boundarySlope = -12 * t * (1 - t) / SURFACE.rimSupportWidth;
   return {
     height: height * support,
     gradient: {
-      x: shoulder * ux * support + height * boundarySlope * point.x,
-      y: shoulder * uy * support + height * boundarySlope * point.y,
+      x: slopeX * support + height * boundarySlope * point.x,
+      y: slopeY * support + height * boundarySlope * point.y,
     },
   };
 }

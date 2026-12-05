@@ -9,7 +9,7 @@ const giftId = 'fisheye';
 const primary = ['pokeMagnification', 'pokeMagnificationGrowth', 'pokeFarPalm', 'pokeNearPalm', 'pokeRadius', 'pokeRadiusGrowth', 'pokeCenterOffset'];
 const readings = [
   'Fingertip center magnification (× vs. no press)', 'Mouth center magnification (×)',
-  'Mouth area mean magnification (×)', 'Press mean curvature', 'Pointing hands', 'Held pokes', 'Held poke strength', 'Poke release times (s)',
+  'Mouth area mean magnification (×)', 'Press mean curvature', 'Press buckling', 'Pointing hands', 'Held pokes', 'Held poke strength', 'Poke release times (s)',
   'Open mouth bulge', 'Left eye bulge', 'Right eye bulge', 'Lip bulge', 'Angry face shrink',
 ];
 

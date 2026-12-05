@@ -36,7 +36,7 @@ const chinese: Readonly<Record<string, string>> = {
   'Mouth center magnification (×)': '嘴部中心放大倍数',
   'Mouth area mean magnification (×)': '嘴部区域平均放大倍数',
   'Fingertip center magnification (× vs. no press)': '指尖中心放大倍数（相对未按压）',
-  'Press mean curvature': '按压处镜面平均曲率', 'Pointing hands': '识别到手势的手数', 'Held pokes': '按压数',
+  'Press mean curvature': '按压处镜面平均曲率', 'Press buckling': '镜面屈曲强度', 'Pointing hands': '识别到手势的手数', 'Held pokes': '按压数',
   'Held poke strength': '当前按压强度', 'Poke release times (s)': '松手时间（秒）',
   'Tracking diagnostics': '跟踪诊断', 'Copy results': '复制结果',
   'Cold download mode ON (?cold=1)': '冷启动下载模式已开启（?cold=1）', 'Normal download mode': '正常下载模式',
