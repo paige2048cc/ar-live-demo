@@ -12,6 +12,7 @@ export interface GiftContext {
   readonly resources: ResourceScope;
   readonly parameters: Readonly<Record<string, ParameterValue>>;
   readonly stage: Stage;
+  readonly audienceLikes: number;
   setDiagnostics(values: Readonly<Record<string, ParameterValue | null>>): void;
 }
 export interface GiftFrame {

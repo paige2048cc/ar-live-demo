@@ -8,6 +8,7 @@ export interface GiftReceived {
 }
 export interface AppEvents {
   'gift:received': GiftReceived;
+  'audience:liked': { readonly count: number };
 }
 
 export class EventBus<TEvents extends object> {
@@ -31,6 +32,9 @@ export class EventBus<TEvents extends object> {
 export class GiftEvents extends EventBus<AppEvents> {
   private readonly registry: GiftRegistry;
   constructor(registry: GiftRegistry) { super(); this.registry = registry; }
+  like(count = 1): void {
+    if (Number.isSafeInteger(count) && count > 0) this.emit('audience:liked', { count });
+  }
   receive(id: string, source: GiftReceived['source'], receivedAt = Date.now()): void {
     const gift = this.registry.get(id);
     if (!gift) throw new Error(`Unknown gift: ${id}`);

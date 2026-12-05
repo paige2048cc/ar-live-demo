@@ -1,3 +1,4 @@
+import { FISHEYE_LIKES } from './gifts/fisheye/config.ts';
 import { debugText, type DebugLanguage } from './debug-language.ts';
 import { DESKTOP_PHONE_ASPECT_RATIO } from './config.ts';
 import type { GiftEvents } from './events.ts';
@@ -75,6 +76,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   });
   let active = false, entered = false, giftSource: 'audience' | 'mobile' = 'mobile', selected: string | null = null;
   let debugOpen = false, debugLanguage: DebugLanguage = 'en', cameraState: AppState = 'idle';
+  let mirrorLikesActive = false;
   let commentIndex = 3;
   let noticeTimer: ReturnType<typeof window.setTimeout> | undefined;
   const setAllText = (selector: string, value: string): void => {
@@ -183,6 +185,8 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
       giftSource = button.dataset.openGifts === 'audience' ? 'audience' : 'mobile';
       positionPanel(); selectGift(null); root.dataset.gifts = 'open'; if (!dialog.open) dialog.showModal();
     }
+    if (mirrorLikesActive && active && !document.hidden &&
+        (button.dataset.like === 'mobile' && mobile.matches || button.dataset.like === 'audience' && entered && !mobile.matches)) events.like();
     if (button.dataset.selectGift) selectGift(button.dataset.selectGift);
     const gift = registry.get(button.dataset.sendGift ?? '');
     if (gift && gift.id === selected) {
@@ -191,6 +195,9 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     }
   };
   root.addEventListener('click', clicked);
+  const mobileLikesTimer = window.setInterval(() => {
+    if (mirrorLikesActive && active && mobile.matches && !document.hidden) events.like();
+  }, FISHEYE_LIKES.mobileLikeIntervalMs);
   // UI-only comment placeholders. Each view gets its own readable DOM layer.
   const commentsTimer = window.setInterval(() => {
     if (document.hidden || dialog.open) return;
@@ -238,6 +245,10 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   updateDebugPanel(false); setState('idle'); setEntered(false);
   return { start, stop, views, hudContainers, landmarks, debug: { get checked() { return debugOpen; } }, getViewportSize,
     setGiftStatus(status: GiftStatus): void {
+      mirrorLikesActive = status.activeId === 'fisheye' &&
+        (status.phase === 'entering' || status.phase === 'active');
+      setAllHidden('[data-like]', !mirrorLikesActive);
+      setAllText('[data-mirror-likes]', String(status.audienceLikes));
       setAllText('[data-gift-prompt]', status.prompt);
       setAllText('[data-gift-queue]', status.waiting ? `${status.waiting} waiting` : '');
       setAllHidden('[data-gift-mode]', !status.activeId && status.waiting === 0);
@@ -249,5 +260,5 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
           rects: readObstacleRects(container, container.querySelectorAll('[data-gift-obstacle]'), stage)}));
     },
     onViewportChange(listener: () => void): () => void { viewportListeners.add(listener); return () => viewportListeners.delete(listener); }, setState, setProgress, setTracking,
-    dispose(): void { closePanel(); closeHow(); window.clearTimeout(noticeTimer); unsubscribeGift(); window.clearInterval(commentsTimer); root.removeEventListener('click', clicked); root.removeEventListener('keydown', handleDebugEscape); root.removeEventListener('debug-panel:language', handleDebugLanguage); root.removeEventListener('debug-panel:close', closeDebugPanel); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); viewportListeners.clear(); } };
+    dispose(): void { closePanel(); closeHow(); window.clearTimeout(noticeTimer); unsubscribeGift(); window.clearInterval(commentsTimer); window.clearInterval(mobileLikesTimer); root.removeEventListener('click', clicked); root.removeEventListener('keydown', handleDebugEscape); root.removeEventListener('debug-panel:language', handleDebugLanguage); root.removeEventListener('debug-panel:close', closeDebugPanel); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); viewportListeners.clear(); } };
 }

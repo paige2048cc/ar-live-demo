@@ -4,6 +4,7 @@ import type { GiftFrame, ParameterValue } from '../types.ts';
 import { FISHEYE, FISHEYE_NUMERIC_PARAMETERS, HAND_POKE, POKE_TRIGGERS, SURFACE, fisheyeParameter, type FisheyeParameter } from './config.ts';
 import { CriticalSpring } from './critical-spring.ts';
 import { FisheyeExpressions } from './expressions.ts';
+import { likeBoostTarget } from './like-boost.ts';
 import { HandPokes } from './hand-poke.ts';
 import { baseSampleMap, cameraPointInGlass, projectOnBase } from './poke-projection.ts';
 import { MirrorHeightField } from './height-field.ts';
@@ -72,6 +73,7 @@ export function createFisheyeEffect(resources: ResourceScope) {
   }>();
   const releaseTimes: number[] = [];
   let lastDiagnostics = -Infinity;
+  const likeBoost = new CriticalSpring(0);
   const expressions = new FisheyeExpressions();
   const field = new MirrorHeightField();
   let heightData: Float32Array<ArrayBuffer> | null = null;
@@ -101,7 +103,7 @@ export function createFisheyeEffect(resources: ResourceScope) {
   const press = (position: Point, radius: number, depth: number) => field.press(position, radius, depth);
   return {
     press,
-    draw(frame: GiftFrame, parameters: Readonly<Record<string, ParameterValue>>) {
+    draw(frame: GiftFrame, parameters: Readonly<Record<string, ParameterValue>>, audienceLikes = 0) {
       const options = Object.fromEntries(FISHEYE_NUMERIC_PARAMETERS.map(({ id }) => [id, fisheyeParameter(parameters, id)])) as Record<FisheyeParameter, number>;
       const trigger = (setting: typeof POKE_TRIGGERS[number]) => {
         const value = parameters[setting.id];
@@ -156,7 +158,9 @@ export function createFisheyeEffect(resources: ResourceScope) {
       gl.uniform2f(focus, barrelFocus.x, barrelFocus.y);
       gl.uniform1f(rim, FISHEYE.radius * options.rimWidth);
       gl.uniform1f(fit, scale);
-      const baseSlope = SURFACE.maxBaseSlope * options.strength / (1 + options.strength);
+      const boost = likeBoost.update(likeBoostTarget(audienceLikes, options.likesForMax), frame.deltaMs, options.likeSmoothingMs);
+      const liveStrength = options.strength + boost * (options.likePeakStrength - options.strength);
+      const baseSlope = SURFACE.maxBaseSlope * liveStrength / (1 + liveStrength);
       const baseMap = baseSampleMap(barrelFocus, baseSlope);
       gl.uniform1f(strength, baseSlope);
       gl.uniform1f(progress, blend);
@@ -285,7 +289,7 @@ export function createFisheyeEffect(resources: ResourceScope) {
       }
       const firstPress = pressLobes[0]?.lobe;
       const curvature = firstPress ? pressMeanCurvature({ x: firstPress[0], y: firstPress[1] }, pressLobes) : null;
-      return { ...warp.diagnostics, 'Press mean curvature': curvature, 'Press buckling': visiblePokes ? peakBuckling : null, 'Mouth center magnification (×)': magnification,
+      return { ...warp.diagnostics, 'Audience likes': audienceLikes, 'Live fisheye strength': liveStrength, 'Press mean curvature': curvature, 'Press buckling': visiblePokes ? peakBuckling : null, 'Mouth center magnification (×)': magnification,
         'Mouth area mean magnification (×)': regionalCount >= 2 ? regionalSum / regionalCount : null,
         'Fingertip center magnification (× vs. no press)': fingertipMagnification,
         'Pointing hands': contacts.pointing, 'Held pokes': visiblePokes,

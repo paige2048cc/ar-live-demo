@@ -18,7 +18,7 @@ export default defineGift({
     return createFisheyeEffect(context.resources);
   },
   onFrame(frame, effect, context) {
-    const amounts = effect.draw(frame, context.parameters);
+    const amounts = effect.draw(frame, context.parameters, context.audienceLikes);
     if (amounts) context.setDiagnostics(Object.fromEntries(
       Object.entries(amounts).map(([name, amount]) => [name, typeof amount === 'number' ? Number(amount.toFixed(3)) : amount]),
     ));

@@ -116,3 +116,32 @@ test('stopping before the entry microtask does not start a resource download',as
   assert.ok(!f.calls.includes('a:enter'));assert.equal(f.calls.filter(x=>x==='a:exit:undefined').length,1);
   assert.equal(f.scheduler.snapshot().phase,'idle');
 });
+
+test('audience likes belong to the current run and do not start, extend or survive a gift', async () => {
+  const f = fixture();
+  f.events.like();
+  assert.equal(f.scheduler.snapshot().activeId, null);
+
+  f.scheduler.setReady(true);
+  f.scheduler.receive('a');
+  f.events.like(2);
+  await settle();
+  f.events.like();
+  f.events.like(-1);
+  f.events.like(1.5);
+  assert.equal(f.contexts[0].audienceLikes, 3);
+  assert.equal(f.scheduler.snapshot().audienceLikes, 3);
+  assert.equal(f.scheduler.snapshot().remainingMs, 100);
+
+  f.scheduler.receive('b');
+  f.scheduler.pause();
+  f.events.like();
+  assert.equal(f.scheduler.snapshot().audienceLikes, 3);
+  f.scheduler.resume();
+  f.frame(0);
+  f.frame(100);
+  await settle();
+  assert.equal(f.scheduler.snapshot().activeId, 'b');
+  assert.equal(f.scheduler.snapshot().audienceLikes, 0);
+  await f.scheduler.dispose();
+});

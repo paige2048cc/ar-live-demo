@@ -9,11 +9,12 @@ const giftId = 'fisheye';
 const primary = ['pokeMagnification', 'pokeMagnificationGrowth', 'pokeFarPalm', 'pokeNearPalm', 'pokeRadius', 'pokeRadiusGrowth', 'pokeCenterOffset'];
 const readings = [
   'Fingertip center magnification (× vs. no press)', 'Mouth center magnification (×)',
-  'Mouth area mean magnification (×)', 'Press mean curvature', 'Press buckling', 'Pointing hands', 'Held pokes', 'Held poke strength', 'Poke release times (s)',
+  'Mouth area mean magnification (×)', 'Audience likes', 'Live fisheye strength', 'Press mean curvature', 'Press buckling', 'Pointing hands', 'Held pokes', 'Held poke strength', 'Poke release times (s)',
   'Open mouth bulge', 'Left eye bulge', 'Right eye bulge', 'Lip bulge', 'Angry face shrink',
 ];
 
 function parameterSection(id: string): string {
+  if (id.startsWith('like')) return 'Audience likes';
   if (id.startsWith('poke')) return 'Hand press';
   if (/^(jaw|eye|pucker|angry|expression)/.test(id)) return 'Facial expressions';
   if (/^(wave|testPress)/.test(id)) return 'Surface waves';
@@ -47,7 +48,7 @@ export class GiftDebugPanel {
     container.append(live);
     const gift = services.registry.get(giftId);
     const parameters = gift?.parameters ?? [];
-    for (const section of ['Hand press', 'Facial expressions', 'Mirror appearance', 'Surface waves']) {
+    for (const section of ['Hand press', 'Audience likes', 'Facial expressions', 'Mirror appearance', 'Surface waves']) {
       const group = document.createElement('fieldset');
       group.className = 'debug-card';
       const title = document.createElement('legend');

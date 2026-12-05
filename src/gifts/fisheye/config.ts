@@ -2,6 +2,9 @@ import type { GiftParameter, ParameterValue } from '../types.ts';
 
 const settings = [
   { id: 'strength', label: 'Fisheye strength', default: 2, min: 0, max: 2, step: 0.05 },
+  { id: 'likesForMax', label: 'Likes for maximum fisheye', default: 14, min: 4, max: 100, step: 1 },
+  { id: 'likePeakStrength', label: 'Fisheye strength at maximum likes', default: 4.5, min: 2, max: 5, step: 0.1 },
+  { id: 'likeSmoothingMs', label: 'Like boost smoothing (ms)', default: 260, min: 80, max: 800, step: 10 },
   { id: 'trackingMs', label: 'Face smoothing (ms)', default: 270, min: 20, max: 600, step: 10 },
   { id: 'rimWidth', label: 'Rim width', default: 0.045, min: 0.045, max: 0.16, step: 0.005 },
   { id: 'framingPadding', label: 'Framing margin', default: 0.05, min: 0, max: 0.25, step: 0.01 },
@@ -69,6 +72,8 @@ export const FISHEYE = {
   background: [0.045, 0.046, 0.055],
   rimColor: [0.92, 0.09, 0.105],
 } as const;
+
+export const FISHEYE_LIKES = { mobileLikeIntervalMs: 1500 } as const;
 
 export const HEIGHT_FIELD = {
   resolution: 64,

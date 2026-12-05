@@ -328,3 +328,15 @@ figcaption { margin-top:10px; display:flex; justify-content:space-between; gap:4
   .debug-slider input { height: 28px; }
   .rotate-message { z-index: 7; }
 }
+
+.room-like {
+  display: inline-flex; align-items: center; gap: calc(4 * var(--u));
+  margin-inline-start: auto; padding: 0 calc(8 * var(--u)); min-height: 30px;
+  border: 0; border-radius: 999px; background: #181818b5; color: white;
+  font-size: calc(13 * var(--u)); font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.room-like:active { background: var(--color-shape-primary); }
+.room-like[data-like="mobile"] { display: none; }
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+  .room-like[data-like="mobile"] { display: inline-flex; min-height: 44px; }
+}

@@ -11,12 +11,13 @@ export interface GiftStatus {
   readonly prompt: string;
   readonly remainingMs: number;
   readonly waiting: number;
+  readonly audienceLikes: number;
   readonly diagnostics: Readonly<Record<string, ParameterValue | null>>;
   readonly error: string | null;
 }
 interface Run {
   gift: GiftDefinition; context: GiftContext; abort: AbortController; resources: ResourceScope;
-  phase: 'entering' | 'active' | 'exiting'; remaining: number; elapsed: number;
+  phase: 'entering' | 'active' | 'exiting'; remaining: number; elapsed: number; audienceLikes: number;
   enter: Promise<void>; exit?: Promise<void>; diagnostics: Readonly<Record<string, ParameterValue | null>>;
 }
 export type FrameInput = Pick<GiftFrame, 'perception' | 'stage' | 'video' | 'canvas' | 'context' | 'obstacles' | 'diagnosticsVisible'>;
@@ -35,13 +36,20 @@ export class GiftScheduler {
   private readonly getStage: () => Stage;
   constructor(registry: GiftRegistry, events: GiftEvents, parameters: GiftParameters, getStage: () => Stage) {
     this.registry = registry; this.parameters = parameters; this.getStage = getStage;
-    this.unsubscribe = events.on('gift:received', event => this.receive(event.id));
+    const unsubscribeGift = events.on('gift:received', event => this.receive(event.id));
+    const unsubscribeLikes = events.on('audience:liked', ({ count }) => {
+      const run = this.current;
+      if (!run || run.phase === 'exiting' || !this.ready || this.paused) return;
+      run.audienceLikes = Math.min(Number.MAX_SAFE_INTEGER, run.audienceLikes + count);
+      this.notify();
+    });
+    this.unsubscribe = () => { unsubscribeGift(); unsubscribeLikes(); };
   }
   get needsFrame(): boolean { return this.current?.phase === 'active'; }
   snapshot(): GiftStatus {
     const run = this.current;
     return {activeId: run?.gift.id ?? null, phase: run?.phase ?? 'idle', prompt: run?.gift.prompt ?? '',
-      remainingMs: run?.remaining ?? 0, waiting: this.queue.length, diagnostics: {...run?.diagnostics}, error: this.error};
+      remainingMs: run?.remaining ?? 0, audienceLikes: run?.audienceLikes ?? 0, waiting: this.queue.length, diagnostics: {...run?.diagnostics}, error: this.error};
   }
   onChange(listener: (status: GiftStatus) => void): () => void {
     this.listeners.add(listener); listener(this.snapshot()); return () => this.listeners.delete(listener);
@@ -78,9 +86,10 @@ export class GiftScheduler {
       signal: abort.signal, resources,
       get parameters() { return owner.parameters.get(next.gift.id); },
       get stage() { return owner.getStage(); },
+      get audienceLikes() { return run.audienceLikes; },
       setDiagnostics(values) { if (owner.current === run && !abort.signal.aborted) run.diagnostics = {...values}; },
     };
-    run = {gift: next.gift, context, abort, resources, phase: 'entering', remaining: next.duration, elapsed: 0,
+    run = {gift: next.gift, context, abort, resources, phase: 'entering', remaining: next.duration, elapsed: 0, audienceLikes: 0,
       enter: Promise.resolve(), diagnostics: {}};
     this.current = run; this.lastTime = null; this.notify();
     // Schedule hooks after run identity and its entry promise have been installed.
