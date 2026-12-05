@@ -4,7 +4,7 @@ import type { GiftFrame, ParameterValue } from '../types.ts';
 import { FISHEYE, FISHEYE_NUMERIC_PARAMETERS, HAND_POKE, POKE_TRIGGERS, SURFACE, fisheyeParameter, type FisheyeParameter } from './config.ts';
 import { CriticalSpring } from './critical-spring.ts';
 import { FisheyeExpressions } from './expressions.ts';
-import { likeBoostTarget } from './like-boost.ts';
+import { fisheyeAtBoost, fisheyeSlope, likeBoostTarget } from './like-boost.ts';
 import { HandPokes } from './hand-poke.ts';
 import { baseSampleMap, cameraPointInGlass, projectOnBase } from './poke-projection.ts';
 import { MirrorHeightField } from './height-field.ts';
@@ -69,7 +69,7 @@ export function createFisheyeEffect(resources: ResourceScope) {
   const pokes = new HandPokes();
   const smoothing = new Map<number, {
     x: CriticalSpring; y: CriticalSpring; tipX: CriticalSpring; tipY: CriticalSpring;
-    radius: CriticalSpring; strength: CriticalSpring; axisX: CriticalSpring; axisY: CriticalSpring; direction: Point;
+    radius: CriticalSpring; strength: CriticalSpring; contactRadius: CriticalSpring; axisX: CriticalSpring; axisY: CriticalSpring; direction: Point;
   }>();
   const releaseTimes: number[] = [];
   let lastDiagnostics = -Infinity;
@@ -159,9 +159,9 @@ export function createFisheyeEffect(resources: ResourceScope) {
       gl.uniform1f(rim, FISHEYE.radius * options.rimWidth);
       gl.uniform1f(fit, scale);
       const boost = likeBoost.update(likeBoostTarget(audienceLikes, options.likesForMax), frame.deltaMs, options.likeSmoothingMs);
-      const liveStrength = options.strength + boost * (options.likePeakStrength - options.strength);
-      const baseSlope = SURFACE.maxBaseSlope * liveStrength / (1 + liveStrength);
+      const { slope: baseSlope, strength: liveStrength } = fisheyeAtBoost(options.strength, options.likePeakStrength, boost);
       const baseMap = baseSampleMap(barrelFocus, baseSlope);
+      const unboostedMap = boost > 0 ? baseSampleMap(barrelFocus, fisheyeSlope(options.strength)) : baseMap;
       gl.uniform1f(strength, baseSlope);
       gl.uniform1f(progress, blend);
       gl.uniform1f(vignette, options.vignette);
@@ -200,12 +200,11 @@ export function createFisheyeEffect(resources: ResourceScope) {
         const sample = cameraPointInGlass(poke.point, stage, scale, inner);
         const tip = sample && projectOnBase(sample, baseMap);
         const jointSample = cameraPointInGlass(poke.joint, stage, scale, inner);
-        const joint = jointSample && projectOnBase(jointSample, baseMap);
-        if (!tip) {
+        if (!sample || !tip) {
           gl.uniform4f(location, ...EMPTY_LOBE);
           return;
         }
-        const dx = tip.x - (joint?.x ?? tip.x), dy = tip.y - (joint?.y ?? tip.y);
+        const dx = sample.x - (jointSample?.x ?? sample.x), dy = sample.y - (jointSample?.y ?? sample.y);
         const directionLength = Math.hypot(dx, dy);
         const radius = poke.radius;
         let state = smoothing.get(i);
@@ -213,13 +212,18 @@ export function createFisheyeEffect(resources: ResourceScope) {
           ? { x: dx / directionLength, y: dy / directionLength }
           : state?.direction ?? { x: 0, y: 0 };
         const offset = radius * options.pokeCenterOffset;
+        // Boost moves the visible contact with the warped camera image. Keep
+        // the force and rim response in the unboosted mirror geometry.
+        const contact = unboostedMap === baseMap ? tip : projectOnBase(sample, unboostedMap) ?? sample;
+        const contactRadius = Math.min(SURFACE.pressCenterLimit,
+          Math.hypot(contact.x + direction.x * offset, contact.y + direction.y * offset));
         const centerX = tip.x + direction.x * offset, centerY = tip.y + direction.y * offset;
         const edgeScale = Math.max(1, Math.hypot(centerX, centerY) / SURFACE.pressCenterLimit);
         const x = centerX / edgeScale, y = centerY / edgeScale;
         if (!state) {
           state = { x: new CriticalSpring(x), y: new CriticalSpring(y), tipX: new CriticalSpring(tip.x),
             tipY: new CriticalSpring(tip.y), radius: new CriticalSpring(radius),
-            strength: new CriticalSpring(poke.strength), axisX: new CriticalSpring(direction.x),
+            strength: new CriticalSpring(poke.strength), contactRadius: new CriticalSpring(contactRadius), axisX: new CriticalSpring(direction.x),
             axisY: new CriticalSpring(direction.y), direction };
           smoothing.set(i, state);
         }
@@ -229,14 +233,15 @@ export function createFisheyeEffect(resources: ResourceScope) {
         const currentX = state.x.update(x, dt, timeConstant), currentY = state.y.update(y, dt, timeConstant);
         const limit = Math.max(1, Math.hypot(currentX, currentY) / SURFACE.pressCenterLimit);
         const center = { x: currentX / limit, y: currentY / limit };
-        const depth = pressDepth(strength, center);
+        const loadPoint = { x: state.contactRadius.update(contactRadius, dt, timeConstant), y: 0 };
+        const depth = pressDepth(strength, loadPoint);
         const lobe: SurfaceLobe = [center.x, center.y, state.radius.update(radius, dt, timeConstant), depth];
         gl.uniform4f(location, ...lobe);
         const axisX = state.axisX.update(direction.x, dt, timeConstant), axisY = state.axisY.update(direction.y, dt, timeConstant);
         const smoothDirectionLength = Math.hypot(axisX, axisY);
         const axis = smoothDirectionLength >= HAND_POKE.minProjectedDirection
           ? { x: axisX / smoothDirectionLength, y: axisY / smoothDirectionLength } : { x: 0, y: 1 };
-        const buckling = pressBuckling(depth, center);
+        const buckling = pressBuckling(depth, loadPoint);
         gl.uniform3f(pokeShapes[i] ?? null, axis.x, axis.y, buckling);
         if (sampleDiagnostics) pressLobes.push({ lobe, axis, buckling });
         peakBuckling = Math.max(peakBuckling, buckling);

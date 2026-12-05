@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CriticalSpring } from '../src/gifts/fisheye/critical-spring.ts';
-import { likeBoostTarget } from '../src/gifts/fisheye/like-boost.ts';
+import { fisheyeAtBoost, likeBoostTarget } from '../src/gifts/fisheye/like-boost.ts';
 
 test('early likes are visible and later likes converge to a ceiling without retriggering', () => {
   const cap = 14;
@@ -35,4 +35,16 @@ test('the highest allowed boost keeps the base mirror mapping locally oriented a
     const determinant = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
     assert.ok(determinant > 0);
   }
+});
+
+
+test('the defaults visibly separate the unliked, first-like and fully boosted curvatures', async () => {
+  const { FISHEYE_PARAMETERS } = await import('../src/gifts/fisheye/config.ts');
+  const defaults = Object.fromEntries(FISHEYE_PARAMETERS.map(p => [p.id, p.default]));
+  const read = likes => fisheyeAtBoost(defaults.strength, defaults.likePeakStrength, likeBoostTarget(likes, defaults.likesForMax));
+  const initial = read(0), first = read(1), peak = read(defaults.likesForMax);
+  assert.ok(Math.abs(initial.strength - defaults.strength) < 1e-12);
+  assert.ok(peak.slope - initial.slope > .28);
+  assert.ok(first.slope - initial.slope > .05);
+  assert.deepEqual(read(200), peak);
 });

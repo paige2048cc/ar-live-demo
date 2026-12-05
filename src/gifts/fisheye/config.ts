@@ -1,9 +1,9 @@
 import type { GiftParameter, ParameterValue } from '../types.ts';
 
 const settings = [
-  { id: 'strength', label: 'Fisheye strength', default: 2, min: 0, max: 2, step: 0.05 },
+  { id: 'strength', label: 'Fisheye strength', default: 0.90, min: 0, max: 2, step: 0.05 },
   { id: 'likesForMax', label: 'Likes for maximum fisheye', default: 14, min: 4, max: 100, step: 1 },
-  { id: 'likePeakStrength', label: 'Fisheye strength at maximum likes', default: 4.5, min: 2, max: 5, step: 0.1 },
+  { id: 'likePeakStrength', label: 'Fisheye strength at maximum likes', default: 8, min: 2, max: 9, step: 0.1 },
   { id: 'likeSmoothingMs', label: 'Like boost smoothing (ms)', default: 260, min: 80, max: 800, step: 10 },
   { id: 'trackingMs', label: 'Face smoothing (ms)', default: 270, min: 20, max: 600, step: 10 },
   { id: 'rimWidth', label: 'Rim width', default: 0.045, min: 0.045, max: 0.16, step: 0.005 },
