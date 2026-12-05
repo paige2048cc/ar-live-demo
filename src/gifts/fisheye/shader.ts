@@ -35,6 +35,7 @@ uniform vec4 uRightEye;
 uniform vec4 uPucker;
 uniform vec4 uAngry;
 uniform vec4 uPokes[2];
+uniform vec2 uPokeAxes[2];
 
 
 ${surfaceShader}
@@ -45,20 +46,26 @@ void main() {
   float inner = uRadius - uRim;
 
   vec2 glass = point / inner;
-  // The gradient of the total scalar height is the sum of its gradients.
-  vec2 slope = baseGradient(glass, uFocus, uStrength) +
-    expressionGradient(glass, uJaw) + expressionGradient(glass, uPucker) +
-    expressionGradient(glass, uLeftEye) + expressionGradient(glass, uRightEye) +
-    expressionGradient(glass, uAngry) + pressGradient(glass, uPokes[0]) + pressGradient(glass, uPokes[1]);
+  // Preserve the calibrated base image. Derive the change under load from
+  // the normals before and after adding both finger depressions.
+  vec2 localSlope = expressionGradient(glass, uJaw) + expressionGradient(glass, uPucker) +
+    expressionGradient(glass, uLeftEye) + expressionGradient(glass, uRightEye) + expressionGradient(glass, uAngry);
   if (uWaveRefraction > 0.0) {
     vec2 gridSize = vec2(textureSize(uHeight, 0));
     vec2 texel = 1.0 / gridSize;
     vec2 uv = 0.5 + glass * 0.5 * (gridSize - 1.0) * texel;
     vec2 dx = vec2(texel.x, 0.0), dy = vec2(0.0, texel.y);
-    slope += vec2(
+    localSlope += vec2(
       texture(uHeight, uv + dx).r - texture(uHeight, uv - dx).r,
       texture(uHeight, uv + dy).r - texture(uHeight, uv - dy).r
     ) * (gridSize - 1.0) * (0.25 * uWaveRefraction);
+  }
+  vec2 slope = baseGradient(glass, uFocus, uStrength) + localSlope;
+  if (radius < inner && (uPokes[0].w > 0.0 || uPokes[1].w > 0.0)) {
+    vec3 support = rimSupport(glass);
+    vec2 loadSlope = pressGradient(glass, uPokes[0], uPokeAxes[0], support) +
+      pressGradient(glass, uPokes[1], uPokeAxes[1], support);
+    slope += pressReflection(glass, localSlope, loadSlope);
   }
   vec2 surfaceSample = mix(glass * uFit, glass + slope, uProgress);
   vec2 mirrorUv = 0.5 + surfaceSample * inner / (uFit * uAspect);

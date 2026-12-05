@@ -64,7 +64,7 @@ export class FisheyeExpressions {
   private lastFace: Face | undefined;
 
   update(perception: Pick<PerceptionResult, 'faceLandmarks' | 'expressions'>, stage: Stage, fit: number, inner: number,
-    deltaMs: number, options: Options, baseMap: SurfaceMap = point => point) {
+    deltaMs: number, options: Options, baseMap: SurfaceMap = point => point, includeDiagnostics = true) {
     const face = perception.faceLandmarks[0];
     if (face) this.lastFace = face;
     const dt = deltaMs / 1000;
@@ -99,8 +99,8 @@ export class FisheyeExpressions {
       const point = projectOnBase(project(anchor), baseMap);
       return point ? [point.x, point.y, radius * faceWidth, strength * SURFACE.expressionGain] : EMPTY_LOBE;
     };
-    const mouth = face && center(face, CONFIG.mouth);
-    const outline = face ? CONFIG.mouthOutline.map(index => face[index]) : [];
+    const mouth = includeDiagnostics && face ? center(face, CONFIG.mouth) : null;
+    const outline = includeDiagnostics && face ? CONFIG.mouthOutline.map(index => face[index]) : [];
     const mouthOutline = outline.length && outline.every(point => point && Number.isFinite(point.x) && Number.isFinite(point.y))
       ? outline.map(point => project(point!))
       : [];

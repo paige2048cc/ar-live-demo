@@ -3,6 +3,10 @@ import { SURFACE } from './config.ts';
 
 export type SurfaceLobe = readonly [x: number, y: number, radius: number, strength: number];
 export const EMPTY_LOBE: SurfaceLobe = [0, 0, 1, 0];
+export interface SurfacePress {
+  readonly lobe: SurfaceLobe;
+  readonly axis: Point;
+}
 export type SurfaceMap = (point: Point) => Point;
 
 // Each term is the analytic derivative of a scalar height. The renderer and
@@ -23,12 +27,34 @@ vec2 expressionGradient(vec2 point, vec4 bulge) {
   return gaussianGradient(point - bulge.xy, bulge.z, bulge.w, 0.0);
 }
 
-vec2 pressGradient(vec2 point, vec4 press) {
-  // Keep a single convex shoulder, without the old radial sign reversal.
-  float gain = press.w * ${SURFACE.pressGain} / pow(
-    1.0 + pow(press.w / ${SURFACE.pressGainKnee}, ${SURFACE.pressGainCurve.toFixed(1)}),
-    1.0 / ${SURFACE.pressGainCurve.toFixed(1)});
-  return gaussianGradient(point - press.xy, press.z, gain, ${SURFACE.pressShear});
+vec3 rimSupport(vec2 point) {
+  float t = clamp((1.0 - dot(point, point)) / ${SURFACE.rimSupportWidth}, 0.0, 1.0);
+  // Height and outward slope are both zero at the clamped rim.
+  return vec3(t * t * (3.0 - 2.0 * t), -12.0 * t * (1.0 - t) * point / ${SURFACE.rimSupportWidth});
+}
+
+vec2 pressGradient(vec2 point, vec4 press, vec2 axis, vec3 support) {
+  if (press.w <= 0.0 || support.x <= 0.0) return vec2(0.0);
+  vec2 delta = point - press.xy;
+  vec2 across = vec2(-axis.y, axis.x);
+  vec2 oriented = delta + (${SURFACE.crossFingerMetric} - 1.0) * dot(delta, across) * across;
+  float radius = press.z * ${SURFACE.pressSpread};
+  float falloff = 1.0 - dot(delta, oriented) / (radius * radius);
+  if (falloff <= 0.0) return vec2(0.0);
+  float shoulder = press.w * falloff * falloff;
+  float height = -shoulder * radius * radius * falloff / 6.0;
+  return shoulder * oriented * support.x + height * support.yz;
+}
+
+vec2 reflectedTilt(vec2 slope) {
+  // XY of reflect(vec3(0,0,-1), normalize(vec3(-slope,1))).
+  return -2.0 * slope / (1.0 + dot(slope, slope));
+}
+
+vec2 pressReflection(vec2 point, vec2 localSlope, vec2 loadSlope) {
+  vec2 unloadedNormalSlope = localSlope - point * ${SURFACE.shellCurvature};
+  return ${SURFACE.pressReflectionScale} *
+    (reflectedTilt(unloadedNormalSlope + loadSlope) - reflectedTilt(unloadedNormalSlope));
 }
 `;
 
@@ -47,26 +73,59 @@ function gaussianGradient(point: Point, lobe: SurfaceLobe, shear = 0): Point {
   return { x: ux * weight, y: uy * weight };
 }
 
-export function pressGradient(point: Point, press: SurfaceLobe): Point {
-  const [x, y, radius, strength] = press;
-  const gain = strength * SURFACE.pressGain /
-    (1 + (strength / SURFACE.pressGainKnee) ** SURFACE.pressGainCurve) ** (1 / SURFACE.pressGainCurve);
-  return gaussianGradient(point, [x, y, radius, gain], SURFACE.pressShear);
+export function pressDepth(strength: number): number {
+  return SURFACE.pressDepthGain * strength / (SURFACE.pressDepthKnee + strength);
+}
+
+export function pressSurface(point: Point, press: SurfacePress): { height: number; gradient: Point } {
+  const [x, y, size, depth] = press.lobe;
+  const t = Math.max(0, Math.min(1, (1 - point.x ** 2 - point.y ** 2) / SURFACE.rimSupportWidth));
+  const support = t * t * (3 - 2 * t);
+  const dx = point.x - x, dy = point.y - y;
+  const across = dx * -press.axis.y + dy * press.axis.x;
+  const ux = dx - (SURFACE.crossFingerMetric - 1) * across * press.axis.y;
+  const uy = dy + (SURFACE.crossFingerMetric - 1) * across * press.axis.x;
+  const radius = size * SURFACE.pressSpread;
+  const falloff = 1 - (dx * ux + dy * uy) / (radius * radius);
+  if (depth <= 0 || support <= 0 || falloff <= 0) return { height: 0, gradient: { x: 0, y: 0 } };
+  const shoulder = depth * falloff ** 2;
+  const height = -shoulder * radius ** 2 * falloff / 6;
+  const boundarySlope = -12 * t * (1 - t) / SURFACE.rimSupportWidth;
+  return {
+    height: height * support,
+    gradient: {
+      x: shoulder * ux * support + height * boundarySlope * point.x,
+      y: shoulder * uy * support + height * boundarySlope * point.y,
+    },
+  };
+}
+
+/** Mean of the normal curvatures in the shallow-shell approximation. */
+export function pressMeanCurvature(point: Point, presses: readonly SurfacePress[]): number {
+  const h = SURFACE.diagnosticStep;
+  let sum = -SURFACE.shellCurvature;
+  for (const press of presses) {
+    const left = pressSurface({ x: point.x - h, y: point.y }, press).gradient;
+    const right = pressSurface({ x: point.x + h, y: point.y }, press).gradient;
+    const top = pressSurface({ x: point.x, y: point.y - h }, press).gradient;
+    const bottom = pressSurface({ x: point.x, y: point.y + h }, press).gradient;
+    sum += (right.x - left.x + bottom.y - top.y) / (4 * h);
+  }
+  return sum;
+}
+
+function reflectedTilt(slope: Point): Point {
+  const factor = -2 / (1 + slope.x ** 2 + slope.y ** 2);
+  return { x: slope.x * factor, y: slope.y * factor };
 }
 
 export function glassSample(point: Point, focus: Point, strength: number, expressions: readonly SurfaceLobe[],
-  presses: readonly SurfaceLobe[], fit: number, progress: number, wave?: SurfaceMap): Point {
-  const slope = baseGradient(point, focus, strength);
-  let x = slope.x, y = slope.y;
+  presses: readonly SurfacePress[], fit: number, progress: number, wave?: SurfaceMap): Point {
+  const base = baseGradient(point, focus, strength);
+  let x = 0, y = 0;
   for (const lobe of expressions) {
     if (!lobe[3]) continue;
     const gradient = gaussianGradient(point, lobe);
-    x += gradient.x;
-    y += gradient.y;
-  }
-  for (const press of presses) {
-    if (!press[3]) continue;
-    const gradient = pressGradient(point, press);
     x += gradient.x;
     y += gradient.y;
   }
@@ -75,8 +134,21 @@ export function glassSample(point: Point, focus: Point, strength: number, expres
     x += gradient.x;
     y += gradient.y;
   }
+  let pressX = 0, pressY = 0;
+  for (const press of presses) {
+    const { gradient } = pressSurface(point, press);
+    pressX += gradient.x;
+    pressY += gradient.y;
+  }
+  if (pressX || pressY) {
+    const normalSlope = { x: x - point.x * SURFACE.shellCurvature, y: y - point.y * SURFACE.shellCurvature };
+    const before = reflectedTilt(normalSlope);
+    const after = reflectedTilt({ x: normalSlope.x + pressX, y: normalSlope.y + pressY });
+    x += SURFACE.pressReflectionScale * (after.x - before.x);
+    y += SURFACE.pressReflectionScale * (after.y - before.y);
+  }
   const scale = fit + (1 - fit) * progress;
-  return { x: point.x * scale + x * progress, y: point.y * scale + y * progress };
+  return { x: point.x * scale + (x + base.x) * progress, y: point.y * scale + (y + base.y) * progress };
 }
 
 function jacobian(map: SurfaceMap, p: Point) {

@@ -58,7 +58,7 @@ const unsubscribeGiftStatus = gifts.onChange(status => { ui.setGiftStatus(status
 function drawGift(timestampMs: number, perception: PerceptionResult): void {
   if (!renderer || !gifts.needsFrame) return;
   gifts.frame(timestampMs, {perception, stage: perception.stage, video, canvas: renderer.canvas,
-    context: renderer.drawingContext, get obstacles() { return ui.getObstacles(perception.stage); }});
+    context: renderer.drawingContext, diagnosticsVisible: ui.debug.checked, get obstacles() { return ui.getObstacles(perception.stage); }});
 }
 const unsubscribeViewport = ui.onViewportChange(() => { stageDirty = true; });
 function prepare(): VisionPreload {
