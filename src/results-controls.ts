@@ -19,7 +19,11 @@ export class ResultsControls {
 
   private readonly sample: () => Omit<ReportInput, 'environment' | 'exportedAt'> | null;
 
-  constructor(container: HTMLElement, sample: () => Omit<ReportInput, 'environment' | 'exportedAt'> | null) {
+  private readonly translate: (text: string) => string;
+
+  constructor(container: HTMLElement, sample: () => Omit<ReportInput, 'environment' | 'exportedAt'> | null,
+    translate: (text: string) => string = text => text) {
+    this.translate = translate;
     this.sample = sample;
     const field = <T extends HTMLElement>(selector: string): T => {
       const node = container.querySelector<T>(selector);
@@ -35,21 +39,20 @@ export class ResultsControls {
   }
   private async copy(): Promise<void> {
     const sample = this.sample();
-    if (!sample) { this.status.textContent = 'No measurement available yet'; return; }
+    if (!sample) { this.status.textContent = this.translate('No measurement available yet'); return; }
     const text = formatResults({ ...sample, environment: {device: this.device.value, os: this.os.value, browser: this.browser.value, userAgent: this.userAgent},
       exportedAt: new Date().toISOString() });
-    this.button.disabled = true; this.status.textContent = 'Copying…';
+    this.button.disabled = true; this.status.textContent = this.translate('Copying…');
     try {
       const write = typeof navigator !== 'undefined' && navigator.clipboard?.writeText ?
         (value: string) => navigator.clipboard.writeText(value) : undefined;
       const copied = await copyOrFallback(text, write, value => this.showFallback(value));
-      this.status.textContent = copied ? 'Copied' : 'Select and copy the results';
+      this.status.textContent = this.translate(copied ? 'Copied' : 'Select and copy the results');
     } finally { this.button.disabled = false; }
   }
   private showFallback(text: string): void {
     if (!this.dialog) {
       const dialog = document.createElement('dialog'); dialog.className = 'results-dialog';
-      dialog.setAttribute('aria-label', 'Copy measurement results');
       dialog.innerHTML = `<h2>Copy results</h2><p>Clipboard unavailable. Select all and copy the text below.</p><textarea readonly aria-label="Measurement results" rows="12" spellcheck="false"></textarea><div class="results-dialog-actions"><button type="button" data-select-all>Select all</button><button type="button" data-close-results>Close</button></div>`;
       const textarea = dialog.querySelector('textarea')!;
       const select = () => { textarea.focus(); textarea.select(); textarea.setSelectionRange(0, textarea.value.length); };
@@ -58,7 +61,15 @@ export class ResultsControls {
       dialog.addEventListener('close', () => { this.button.focus(); });
       document.body.append(dialog); this.dialog = dialog;
     }
-    const textarea = this.dialog.querySelector('textarea')!; textarea.value = text;
+    const dialog = this.dialog;
+    dialog.setAttribute('aria-label', this.translate('Copy measurement results'));
+    dialog.querySelector('h2')!.textContent = this.translate('Copy results');
+    dialog.querySelector('p')!.textContent = this.translate('Clipboard unavailable. Select all and copy the text below.');
+    dialog.querySelector('[data-select-all]')!.textContent = this.translate('Select all');
+    dialog.querySelector('[data-close-results]')!.textContent = this.translate('Close');
+    const textarea = dialog.querySelector('textarea')!;
+    textarea.setAttribute('aria-label', this.translate('Measurement results'));
+    textarea.value = text;
     if (!this.dialog.open) this.dialog.showModal();
     textarea.focus(); textarea.select(); textarea.setSelectionRange(0, textarea.value.length);
   }

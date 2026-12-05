@@ -17,14 +17,14 @@ function viewMarkup(role: 'audience' | 'host'): string {
     <canvas id="${role}-view" aria-label="${host ? 'Mirrored host' : 'Non-mirrored audience'} camera preview" hidden></canvas>
     <div class="stream-scrim" aria-hidden="true"></div><div class="phone-status" aria-hidden="true">${icon('room-mobile-status-bar')}</div>
     ${host ? '' : feedMarkup()}${roomMarkup(host)}
-    <section class="hud" data-hud aria-label="${host ? 'Host' : 'Audience'} tracking debug panel" hidden></section><div class="paused-message" data-paused hidden>Preview paused</div><p class="face-message" data-face-message role="status" hidden>No face detected. Look toward the camera.</p>
+    <div class="paused-message" data-paused hidden>Preview paused</div><p class="face-message" data-face-message role="status" hidden>No face detected. Look toward the camera.</p>
   </div></div><figcaption><span data-session-status role="status">Camera off</span><span data-tracking-backend>Tracking off</span></figcaption></figure>`;
 }
 export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt: number) => void) | undefined, registry: GiftRegistry, events: GiftEvents,
   onGiftDebugAction: (id: string) => void) {
   const mobile = window.matchMedia('(max-width: 900px), (hover: none) and (pointer: coarse)');
   root.style.setProperty('--phone-ratio', String(DESKTOP_PHONE_ASPECT_RATIO));
-  root.innerHTML = `<header class="page-header"><a class="wordmark" href="/" aria-label="AR LIVE home">AR LIVE <span>DEMO</span></a><span>One camera. Two perspectives.</span></header><section class="workspace" aria-labelledby="page-title"><aside class="setup"><div class="intro"><h1 id="page-title">LIVE studio</h1><p>Preview the same scene from both sides of the room.</p></div><div class="actions"><button class="button" id="start" type="button">Start camera</button><button class="button button-secondary" id="stop" type="button" hidden>Stop camera</button><p class="permission-note">Camera only. No microphone.<br>Your video stays in this browser.</p></div><p id="loading-progress" role="status" hidden>Waiting for your camera…</p><details class="preview-tools" id="preview-tools" hidden><summary aria-label="Preview controls">${icon('room-icon-chevron-down',16)}<span>Preview controls</span></summary><div class="tracking-controls"><label><input type="checkbox" id="landmarks" checked> Show landmarks</label><label><input type="checkbox" id="debug"> Debug panel</label><button type="button" id="gift-debug-action" hidden></button></div></details><button type="button" class="how-trigger" data-open-how aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><p class="notice" id="error" role="alert" hidden></p></aside><div class="view-grid">${viewMarkup('audience')}${viewMarkup('host')}</div></section><div class="rotate-message" role="status" hidden>Please rotate to portrait</div><footer class="page-footer">AR LIVE Demo · Camera and tracking stay on your device</footer>${giftPanelMarkup(registry.list())}${howToPlayMarkup()}`;
+  root.innerHTML = `<header class="page-header"><a class="wordmark" href="/" aria-label="AR LIVE home">AR LIVE <span>DEMO</span></a><span>One camera. Two perspectives.</span></header><section class="workspace" aria-labelledby="page-title"><aside class="setup"><div class="intro"><h1 id="page-title">LIVE studio</h1><p>Preview the same scene from both sides of the room.</p></div><div class="actions"><button class="button" id="start" type="button">Start camera</button><button class="button button-secondary" id="stop" type="button" hidden>Stop camera</button><p class="permission-note">Camera only. No microphone.<br>Your video stays in this browser.</p></div><p id="loading-progress" role="status" hidden>Waiting for your camera…</p><details class="preview-tools" id="preview-tools" hidden><summary aria-label="Preview controls">${icon('room-icon-chevron-down',16)}<span>Preview controls</span></summary><div class="tracking-controls"><label><input type="checkbox" id="landmarks" checked> Show landmarks</label><label><input type="checkbox" id="debug"> Debug panel</label><button type="button" id="gift-debug-action" hidden></button></div></details><button type="button" class="how-trigger" data-open-how aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><p class="notice" id="error" role="alert" hidden></p></aside><div class="view-grid">${viewMarkup('audience')}${viewMarkup('host')}</div><aside class="debug-sidebar" data-hud aria-labelledby="debug-sidebar-title" hidden></aside></section><div class="rotate-message" role="status" hidden>Please rotate to portrait</div><footer class="page-footer">AR LIVE Demo · Camera and tracking stay on your device</footer>${giftPanelMarkup(registry.list())}${howToPlayMarkup()}`;
   function element<T extends HTMLElement>(selector: string): T {
     const node = root.querySelector<T>(selector);
     if (!node) throw new Error(`Missing interface element: ${selector}`);
@@ -58,7 +58,18 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   const setAllHidden = (selector: string, hidden: boolean): void => {
     for (const node of root.querySelectorAll<HTMLElement>(selector)) node.hidden = hidden;
   };
-  const updateHudVisibility = (): void => { for (const node of hudContainers) node.hidden = !active || !debug.checked; };
+  const updateHudVisibility = (): void => {
+    const open = active && debug.checked;
+    root.dataset.debugOpen = String(open);
+    debug.setAttribute('aria-expanded', String(open));
+    for (const node of hudContainers) node.hidden = !open;
+  };
+  root.addEventListener('debug-panel:close', () => {
+    debug.checked = false;
+    updateHudVisibility();
+    if (mobile.matches && !tools.open) tools.querySelector('summary')?.focus();
+    else debug.focus();
+  });
   const selectGift = (id: string | null): void => {
     selected = id;
     for (const tile of dialog.querySelectorAll<HTMLElement>('[data-tile]')) {

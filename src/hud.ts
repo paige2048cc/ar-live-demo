@@ -1,3 +1,4 @@
+import { debugText, localizeDebugMarkup, type DebugLanguage } from './debug-language.ts';
 import { GiftDebugPanel, type GiftDebugServices } from './gifts/debug-panel.ts';
 import type { PerceptionResult } from './vision.ts';
 import type { CropRegion } from './crop.ts';
@@ -68,6 +69,8 @@ export class DebugHud {
   private readonly results: ResultsControls;
   private latest: { frame: PerceptionResult; crop: CropRegion; fps: number | null; expressions: Readonly<Record<string, number>> | null } | null = null;
 
+  private language: DebugLanguage = 'en';
+  private t = (text: string) => debugText(text, this.language);
   private readonly gifts: GiftDebugPanel | null;
 
   constructor(container: HTMLElement, giftServices?: GiftDebugServices) {
@@ -100,11 +103,52 @@ export class DebugHud {
     this.handedness = element('[data-stat="handedness"]');
     this.startupFields = new Map(['status', 'pagePaint', 'cache', ...Object.keys(STARTUP_STAGES), ...Object.keys(STARTUP_MILESTONES)].map(key => [key, element(`[data-startup="${key}"]`)]));
     this.results = new ResultsControls(container, () => this.latest ? { ...this.latest,
-      viewport: { width: window.innerWidth, height: window.innerHeight } } : null);
+      viewport: { width: window.innerWidth, height: window.innerHeight } } : null, this.t);
     this.gifts = null;
     if (giftServices) {
-      const giftContainer = document.createElement('section'); giftContainer.className = 'gift-debug'; container.append(giftContainer);
-      this.gifts = new GiftDebugPanel(giftContainer, giftServices);
+      const basic = document.createElement('details');
+      basic.className = 'debug-card debug-basic';
+      const summary = document.createElement('summary');
+      summary.textContent = 'Basic diagnostics';
+      basic.append(summary, ...Array.from(container.childNodes));
+      const translateBasic = localizeDebugMarkup(basic);
+
+      const header = document.createElement('header');
+      header.className = 'debug-header';
+      const title = document.createElement('h2');
+      title.id = 'debug-sidebar-title';
+      const name = giftServices.registry.get('fisheye')?.name ?? 'Fisheye Mirror';
+      const language = document.createElement('button');
+      language.type = 'button';
+      language.className = 'debug-button debug-language';
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'debug-button debug-close';
+      close.textContent = '×';
+      close.addEventListener('click', () => container.dispatchEvent(new Event('debug-panel:close', { bubbles: true })));
+      header.append(title, language, close);
+      const sections = document.createElement('div');
+      sections.className = 'debug-sections';
+      this.gifts = new GiftDebugPanel(sections, giftServices);
+      sections.append(basic);
+      container.append(header, sections);
+      const syncLanguage = () => {
+        title.textContent = this.t(name);
+        container.lang = this.language;
+        language.textContent = this.language === 'en' ? '中文' : 'EN';
+        language.lang = this.language === 'en' ? 'zh-CN' : 'en';
+        language.setAttribute('aria-label', this.language === 'en' ? '切换为中文' : 'Switch to English');
+        close.setAttribute('aria-label', this.t('Close debug panel'));
+        translateBasic(this.language);
+        this.gifts?.setLanguage(this.language);
+        this.lastUpdate = -Infinity;
+        if (this.latest) this.update(this.latest.frame, this.latest.crop);
+      };
+      language.addEventListener('click', () => {
+        this.language = this.language === 'en' ? 'zh-CN' : 'en';
+        syncLanguage();
+      });
+      syncLanguage();
     }
     this.fields = expressionLabels.map((name) => ({ name,
       value: element(`[data-expression="${name}"]`), meter: element<HTMLMeterElement>(`#${prefix}-expression-${name}`),
@@ -126,7 +170,7 @@ export class DebugHud {
     this.lastUpdate = frame.timestampMs;
     if (frame.startup) this.updateStartup(frame.startup);
     this.lastCounts = counts;
-    this.delegate.textContent = `Face ${frame.delegates.face ?? 'Loading'} · Hand ${frame.delegates.hand ?? 'Not ready'}`;
+    this.delegate.textContent = `${this.t('Face')} ${frame.delegates.face ?? this.t('Loading')} · ${this.t('Hand')} ${frame.delegates.hand ?? this.t('Not ready')}`;
     this.stats.fps.textContent = fps === null ? '—' : fps.toFixed(1);
     this.stats.faceTime.textContent = frame.timings.faceMs === null ? '—' : `${frame.timings.faceMs.toFixed(1)} ms`;
     this.stats.handTime.textContent = frame.timings.handMs === null ? '—' : `${frame.timings.handMs.toFixed(1)} ms`;
@@ -135,7 +179,7 @@ export class DebugHud {
     this.stats.camera.textContent = `${frame.sourceSize.width} × ${frame.sourceSize.height}`;
     this.stats.crop.textContent = `${dimension(crop.width)} × ${dimension(crop.height)}`;
     this.handedness.textContent = frame.hands.length ? frame.hands.map((hand) =>
-      `${hand.handedness} (${hand.confidence.toFixed(2)})`).join(' · ') : 'None';
+      `${this.t(hand.handedness)} (${hand.confidence.toFixed(2)})`).join(' · ') : this.t('None');
     const expressions = readExpressions(frame);
     for (const { name, value, meter } of this.fields) {
       value.textContent = expressions ? expressions[name].toFixed(3) : '—';
@@ -151,9 +195,9 @@ export class DebugHud {
     const duration = (value: number | undefined | null): string => value == null ? '—' : `${value.toFixed(1)} ms`;
     for (const key of Object.keys(STARTUP_STAGES) as (keyof typeof STARTUP_STAGES)[]) write(key, duration(snapshot.stages[key]?.durationMs));
     for (const key of Object.keys(STARTUP_MILESTONES) as (keyof typeof STARTUP_MILESTONES)[]) write(key, duration(snapshot.milestones[key]));
-    write('status', `Run ${snapshot.startedAt} · ${snapshot.status}`);
+    write('status', `${this.t('Run')} ${snapshot.startedAt} · ${this.t(snapshot.status)}`);
     write('pagePaint', duration(snapshot.firstContentfulPaintMs));
-    write('cache', `Cache hit: ${cacheSummary(snapshot)} · ${snapshot.runtimeRequests.length} resource requests`);
+    write('cache', `${this.t('Cache hit')} · ${cacheSummary(snapshot)} · ${snapshot.runtimeRequests.length} ${this.t('resource requests')}`);
   }
 
   pause(): void {
