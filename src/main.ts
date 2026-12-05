@@ -5,6 +5,7 @@ import { GiftScheduler } from './gifts/scheduler.ts';
 import './style.css';
 import { CameraError, getCameraAvailabilityError, startCamera, stopCamera, toCameraError } from './camera.ts';
 import { calculateStage } from './crop.ts';
+import type { BreathControls } from './gifts/particle-fire/breath-controls.ts';
 import type { ParticleFireTest } from './experiments/particle-fire/f0.ts';
 import type { PerceptionResult } from './vision.ts';
 import { FRAME_STALL_TIMEOUT_MS } from './config.ts';
@@ -57,7 +58,8 @@ let stageDirty = true;
 let latestPerception: PerceptionResult | null = null;
 let blowTest: ParticleFireTest | null = null;
 let disposed = false;
-if (new URLSearchParams(window.location.search).get('fire-test') === '1') {
+const f0Mode = new URLSearchParams(window.location.search).get('fire-test') === '1';
+if (f0Mode) {
   const host = root.querySelector<HTMLElement>('[data-viewport="host"]');
   if (host) void import('./experiments/particle-fire/f0.ts').then(({ ParticleFireTest }) => {
     if (disposed) return;
@@ -70,8 +72,23 @@ if (new URLSearchParams(window.location.search).get('fire-test') === '1') {
   }).catch(error => console.warn('Could not load the blow test.', error));
 }
 let particleFireActive = false;
+let breathControls: BreathControls | null = null;
+let breathLoading = false;
 const unsubscribeGiftStatus = gifts.onChange(status => {
   particleFireActive = status.activeId === 'particle-fire';
+  if (!particleFireActive || status.phase === 'exiting') {
+    breathControls?.dispose();
+    breathControls = null;
+  } else if (!f0Mode && !breathControls && !breathLoading) {
+    breathLoading = true;
+    void import('./gifts/particle-fire/breath-controls.ts').then(({ BreathControls }) => {
+      const host = root.querySelector<HTMLElement>('[data-viewport="host"] [data-gift-mode]');
+      if (!disposed && particleFireActive && gifts.snapshot().phase !== 'exiting' && host) {
+        breathControls = new BreathControls(host);
+      }
+    }).catch(error => console.warn('Could not load microphone controls.', error))
+      .finally(() => { breathLoading = false; });
+  }
   ui.setGiftStatus(status);
   stageDirty = true;
 });
@@ -81,7 +98,8 @@ function showSceneLandmarks(): boolean {
 
 function drawGift(timestampMs: number, perception: PerceptionResult): void {
   if (!renderer || !gifts.needsFrame) return;
-  gifts.frame(timestampMs, {perception, stage: perception.stage, canvas: renderer.canvas,
+  const breath = breathControls?.sample;
+  gifts.frame(timestampMs, {...(breath ? {breath} : {}), perception, stage: perception.stage, canvas: renderer.canvas,
     context: renderer.drawingContext, get obstacles() { return ui.getObstacles(perception.stage); }});
 }
 const unsubscribeViewport = ui.onViewportChange(() => { stageDirty = true; });
@@ -103,6 +121,7 @@ function setState(next: AppState, message = ''): void {
 function pauseLoop(): void {
   gifts.pause();
   blowTest?.pause();
+  breathControls?.pause();
   if (animationFrame !== null) cancelAnimationFrame(animationFrame);
   animationFrame = null;
 }
@@ -110,6 +129,8 @@ function pauseLoop(): void {
 function stop(): void {
   void gifts.stop();
   blowTest?.stop();
+  breathControls?.dispose();
+  breathControls = null;
   measurement?.finish('canceled');
   pending?.abort();
   pending = null;

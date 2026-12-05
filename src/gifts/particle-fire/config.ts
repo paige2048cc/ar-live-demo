@@ -21,3 +21,10 @@ export const HAND_FIRE = {
   transferMs: 430,
   dustLimit: 420,
 } as const;
+
+export const BREATH = {
+  range: 1.22,
+  releaseMs: 105,
+  extinguishSeconds: 0.66,
+  recoveryPerSecond: 0.85,
+} as const;

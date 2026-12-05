@@ -1,3 +1,4 @@
+import type { BreathInput } from '../experiments/particle-fire/blow.ts';
 import type { PerceptionResult } from '../vision.ts';
 import type { Stage, StageBounds } from '../shared/stage.ts';
 import type { ViewObstacles } from '../shared/obstacles.ts';
@@ -18,6 +19,7 @@ export interface GiftFrame {
   readonly timestampMs: number; readonly deltaMs: number; readonly elapsedMs: number; readonly remainingMs: number;
   readonly perception: PerceptionResult; readonly stage: Stage; readonly bounds: StageBounds;
   readonly obstacles: readonly ViewObstacles[];
+  readonly breath?: BreathInput;
   /** Draw once into this original-direction stage; Keep interface text in the DOM and never flip X. */
   readonly canvas: HTMLCanvasElement; readonly context: CanvasRenderingContext2D;
 }

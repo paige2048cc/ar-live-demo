@@ -36,6 +36,9 @@ export default defineGift<ParticleFire>({
       'Detached particles': count + sparks,
       'Reporting hands': frame.perception.tracking.hand === 'ready' ? frame.perception.hands.length : frame.perception.tracking.hand,
       'Lit fingertips': fingertips,
+      'Breath': effect.breath.phase,
+      'Extinguished': effect.breath.extinguished,
+      'Breath feedback (ms)': effect.breath.detector.lastFeedbackMs,
       'Fire render (ms)': Number((performance.now() - start).toFixed(2)),
     });
   },

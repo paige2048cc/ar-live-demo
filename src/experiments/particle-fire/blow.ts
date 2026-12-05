@@ -7,6 +7,11 @@ export interface BreathAudio {
   readonly flatness: number;
 }
 
+export interface BreathInput {
+  readonly mode: 'audio' | 'gesture';
+  readonly audio: BreathAudio | null;
+}
+
 export type BlowPhase = 'idle' | 'preview' | 'confirmed';
 
 const PREVIEW_AUDIO = 0.25;

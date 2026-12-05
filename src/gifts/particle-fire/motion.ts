@@ -8,6 +8,7 @@ const HISTORY_MS = 250;
 export class PlumeMotion {
   private readonly history: Anchor[] = [];
   private scale = 1;
+  private wind: Point = { x: 0, y: 0 };
 
   private readonly lagMs: number;
 
@@ -23,6 +24,8 @@ export class PlumeMotion {
     this.scale = scale;
     while (this.history.length > 2 && time - this.history[1]!.time > HISTORY_MS) this.history.shift();
   }
+
+  setWind(wind: Point): void { this.wind = wind; }
 
   offset(lift: number): Point {
     const latest = this.history.at(-1);
@@ -42,11 +45,12 @@ export class PlumeMotion {
     const dx = before.x + (after.x - before.x) * progress - latest.x;
     const dy = before.y + (after.y - before.y) * progress - latest.y;
     const limit = this.scale * 0.43 * lift;
+    const exposure = lift ** 1.34;
     return {
-      x: Math.max(-limit, Math.min(limit, dx)),
-      y: Math.max(-limit * 0.52, Math.min(limit * 0.52, dy * 0.65)),
+      x: Math.max(-limit, Math.min(limit, dx)) + this.wind.x * exposure,
+      y: Math.max(-limit * 0.52, Math.min(limit * 0.52, dy * 0.65)) + this.wind.y * exposure,
     };
   }
 
-  reset(): void { this.history.length = 0; }
+  reset(): void { this.history.length = 0; this.wind = { x: 0, y: 0 }; }
 }

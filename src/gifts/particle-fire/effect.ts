@@ -1,5 +1,7 @@
 import type { GiftFrame } from '../types.ts';
 import type { Point } from '../../shared/stage.ts';
+import { mouthFeatures } from '../../experiments/particle-fire/mouth.ts';
+import { BreathInteraction } from './breath-interaction.ts';
 import { DUST_COLORS, FIRE, HAND_FIRE } from './config.ts';
 import { FireGlyphs } from './glyphs.ts';
 import { HandFire } from './hand-fire.ts';
@@ -28,6 +30,8 @@ export class ParticleFire {
   private readonly glyphs = new FireGlyphs();
   private readonly plume = new PlumeAtlas();
   private readonly fire = new HeadFireLayers(this.glyphs, this.plume);
+  readonly breath = new BreathInteraction();
+  private lastFrameAt = -Infinity;
   private readonly handInteraction = new HandInteraction();
   private readonly handFire = new HandFire(this.glyphs, this.plume);
   private readonly active: Dust[] = [];
@@ -70,6 +74,14 @@ export class ParticleFire {
     }
     this.handInteraction.update(frame, pose);
     const hands = this.handInteraction.hands;
+    if (frame.timestampMs - this.lastFrameAt > 210) this.breath.reset();
+    this.lastFrameAt = frame.timestampMs;
+    const mouth = frame.breath && pose?.opacity === 1 && frame.timestampMs - frame.perception.timestampMs <= 150
+      ? mouthFeatures(frame.perception) : null;
+    const flames = hands.flatMap(hand => hand.flame ? [hand.flame] : []);
+    const wind = this.breath.update(frame.timestampMs, frame.elapsedMs, dt,
+      mouth?.position && pose ? { position: mouth.position, score: mouth.score, scale: pose.scale } : null,
+      frame.breath, flames, flame => this.handInteraction.extinguish(flame));
     const transferOrigins: Point[] = [];
     for (const hand of hands) {
       if (hand.flame && frame.elapsedMs - hand.flame.litAt < HAND_FIRE.transferMs) {
@@ -93,7 +105,7 @@ export class ParticleFire {
       ctx.fillStyle = DUST_COLORS[dust.color]!;
       ctx.fillRect(dust.x, dust.y, dust.size, dust.size);
     }
-    const sparks = this.handFire.draw(ctx, hands, frame.elapsedMs, dt, alpha, emitting);
+    const sparks = this.handFire.draw(ctx, hands, frame.elapsedMs, dt, alpha, emitting, wind);
     return {
       count: this.active.length,
       tracking: pose?.opacity === 1 ? 'Tracking' : pose ? 'Fading' : 'Waiting for face',
@@ -163,6 +175,7 @@ export class ParticleFire {
     this.active.length = this.available.length = 0;
     this.fire.dispose();
     this.handInteraction.reset();
+    this.breath.reset();
     this.handFire.dispose();
     this.glyphs.dispose();
     this.plume.dispose();

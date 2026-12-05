@@ -44,6 +44,7 @@ export interface HandFlame {
   readonly index: number;
   readonly litAt: number;
   readonly origin: Point;
+  heat: number;
   anchor: Point;
   span: number;
   lastSeenAt: number;
@@ -193,10 +194,17 @@ export class HandInteraction {
       && hand.digits.slice(1).some(digit => digit.contact)) return;
     const finger = fingers[choice.index]!;
     hand.flame = {
-      index: choice.index, litAt: now, lastSeenAt: now, anchor: finger.tip,
+      index: choice.index, litAt: now, lastSeenAt: now, anchor: finger.tip, heat: 1,
       reliable: finger, wrist: hand.sample.wrist, span,
       origin: { x: finger.tip.x + (center.x - finger.tip.x) * 0.31, y: finger.tip.y + (center.y - finger.tip.y) * 0.31 },
     };
+    clearContacts(hand);
+  }
+
+  extinguish(flame: HandFlame): void {
+    const hand = this.hands.find(tracked => tracked.flame === flame);
+    if (!hand) return;
+    hand.flame = null;
     clearContacts(hand);
   }
 
