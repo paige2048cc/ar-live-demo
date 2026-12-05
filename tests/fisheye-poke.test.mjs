@@ -81,6 +81,16 @@ test('two hands retain independent holds through reordered results and brief tra
   assert.deepEqual(update(1600, [right]).held.map(poke => poke.point.x), [.65]);
 });
 
+test('a hand missing beyond the tracking grace clears its press without a release wave', () => {
+  const pokes = new HandPokes(), options = { ...defaults, pokeByApproach: false };
+  const pointing = hand(.45);
+  pokes.update([pointing], 0, size, options);
+  assert.equal(pokes.update([pointing], 151, size, options).held.length, 1);
+  const missing = pokes.update([], 151 + options.pokeLostMs, size, options);
+  assert.deepEqual(missing, { held: [], released: [], pointing: 0 });
+  assert.equal(pokes.update([pointing], 152 + options.pokeLostMs, size, options).held.length, 0);
+});
+
 test('fingertip projection inverts the base surface without flipping X', () => {
   const stage = calculateStage(size, { width: 360, height: 640 });
   const fit = .39, inner = .43, focus = { x: .11, y: -.07 };

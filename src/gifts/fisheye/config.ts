@@ -73,6 +73,16 @@ export const FISHEYE = {
   rimColor: [0.92, 0.09, 0.105],
 } as const;
 
+export const RENDER_BUDGET = {
+  windowMs: 1000,
+  minFps: 42,
+  slowWindows: 2,
+  maxFrameGapMs: 250,
+  reducedRenderScale: 0.75,
+  reducedResolution: 32,
+  reducedStepMs: 1000 / 60,
+} as const;
+
 export const HEIGHT_FIELD = {
   resolution: 64,
   stepMs: 1000 / 120,

@@ -1,7 +1,7 @@
 import { normalizedToStagePixel, type Point } from '../../shared/stage.ts';
 import type { ResourceScope } from '../resources.ts';
 import type { GiftFrame, ParameterValue } from '../types.ts';
-import { FISHEYE, FISHEYE_NUMERIC_PARAMETERS, HAND_POKE, POKE_TRIGGERS, SURFACE, fisheyeParameter, type FisheyeParameter } from './config.ts';
+import { FISHEYE, FISHEYE_NUMERIC_PARAMETERS, HAND_POKE, POKE_TRIGGERS, RENDER_BUDGET, SURFACE, fisheyeParameter, type FisheyeParameter } from './config.ts';
 import { CriticalSpring } from './critical-spring.ts';
 import { FisheyeExpressions } from './expressions.ts';
 import { fisheyeAtBoost, fisheyeSlope, likeBoostTarget } from './like-boost.ts';
@@ -9,6 +9,7 @@ import { HandPokes } from './hand-poke.ts';
 import { baseSampleMap, cameraPointInGlass, projectOnBase } from './poke-projection.ts';
 import { MirrorHeightField } from './height-field.ts';
 import { EMPTY_LOBE, glassSample, interiorSamples, locateSample, magnificationAt, pressBuckling, pressDepth, pressFootprintRadius, pressMeanCurvature, sampleMagnification, type SurfaceLobe, type SurfacePress } from './surface.ts';
+import { RenderBudget, ShaderTimer } from './render-budget.ts';
 import { fragmentShader, vertexShader } from './shader.ts';
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string, resources: ResourceScope) {
@@ -42,6 +43,10 @@ export function createFisheyeEffect(resources: ResourceScope) {
     throw new Error(gl.getProgramInfoLog(program) || 'Could not link Fisheye Mirror.');
   }
   gl.useProgram(program);
+  resources.add(() => gl.useProgram(null));
+  const budget = new RenderBudget();
+  const shaderTimer = new ShaderTimer(gl);
+  resources.add(() => shaderTimer.dispose());
   const uniform = (name: string) => gl.getUniformLocation(program, name);
   const aspect = uniform('uAspect'), crop = uniform('uCrop'), focus = uniform('uFocus');
   const rim = uniform('uRim'), fit = uniform('uFit'), strength = uniform('uStrength');
@@ -75,7 +80,8 @@ export function createFisheyeEffect(resources: ResourceScope) {
   let lastDiagnostics = -Infinity;
   const likeBoost = new CriticalSpring(0);
   const expressions = new FisheyeExpressions();
-  const field = new MirrorHeightField();
+  let field = new MirrorHeightField();
+  let waveUpdateMs = 0;
   let heightData: Float32Array<ArrayBuffer> | null = null;
   const waveSample = (point: Point): number => {
     const size = field.resolution, end = size - 1;
@@ -91,8 +97,8 @@ export function createFisheyeEffect(resources: ResourceScope) {
   resources.add(() => gl.deleteTexture(heightTexture));
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D, heightTexture);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, field.resolution, field.resolution, 0,
-    gl.RED, gl.FLOAT, new Float32Array(field.resolution ** 2));
+  let heightTextureSize = field.resolution;
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, heightTextureSize, heightTextureSize, 0, gl.RED, gl.FLOAT, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -123,15 +129,20 @@ export function createFisheyeEffect(resources: ResourceScope) {
       const face = frame.perception.faceLandmarks[0];
       const anchors = [face?.[234], face?.[454], face?.[10], face?.[152]];
       const [left, right, top, bottom] = anchors;
-      const center = left && right && top && bottom ? normalizedToStagePixel({
+      const center = left && right && top && bottom && anchors.every(point =>
+        Number.isFinite(point?.x) && Number.isFinite(point?.y)) ? normalizedToStagePixel({
         x: (left.x + right.x) / 2, y: (top.y + bottom.y) / 2,
       }, stage, { clip: false }) : null;
       const follow = -Math.expm1(-frame.deltaMs / options.trackingMs);
       faceX += (Math.min(1, Math.max(0, center ? center.x / stage.width : 0.5)) - faceX) * follow;
       faceY += (Math.min(1, Math.max(0, center ? center.y / stage.height : 0.5)) - faceY) * follow;
 
-      if (surface.width !== frame.canvas.width) surface.width = frame.canvas.width;
-      if (surface.height !== frame.canvas.height) surface.height = frame.canvas.height;
+      budget.observe(frame.deltaMs, !document.hidden);
+      const renderScale = budget.reduced ? RENDER_BUDGET.reducedRenderScale : 1;
+      const width = Math.max(1, Math.round(frame.canvas.width * renderScale));
+      const height = Math.max(1, Math.round(frame.canvas.height * renderScale));
+      if (surface.width !== width) surface.width = width;
+      if (surface.height !== height) surface.height = height;
       gl.viewport(0, 0, surface.width, surface.height);
 
       if (textureWidth !== video.videoWidth || textureHeight !== video.videoHeight) {
@@ -252,15 +263,26 @@ export function createFisheyeEffect(resources: ResourceScope) {
         visiblePokes++;
         peakPokeStrength = Math.max(peakPokeStrength, strength);
       });
+      const waveStart = frame.diagnosticsVisible ? performance.now() : null;
+      const resizeField = budget.reduced && heightTextureSize !== RENDER_BUDGET.reducedResolution;
+      if (resizeField) field = field.resample(RENDER_BUDGET.reducedResolution, RENDER_BUDGET.reducedStepMs);
       const heights = field.advance(frame.deltaMs, options);
-      if (heights) {
+      if (waveStart !== null) waveUpdateMs = performance.now() - waveStart;
+      if (resizeField || heights) {
         heightData = heights;
         gl.activeTexture(gl.TEXTURE1);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, field.resolution, field.resolution, gl.RED, gl.FLOAT, heights);
+        if (resizeField) {
+          heightTextureSize = field.resolution;
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, heightTextureSize, heightTextureSize, 0, gl.RED, gl.FLOAT, heights);
+        } else {
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, heightTextureSize, heightTextureSize, gl.RED, gl.FLOAT, heights);
+        }
         gl.activeTexture(gl.TEXTURE0);
       }
       gl.uniform1f(waveRefraction, field.active ? options.waveRefraction : 0);
+      const timing = sampleDiagnostics && shaderTimer.begin();
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (timing) shaderTimer.end();
       frame.context.drawImage(surface, 0, 0, stage.width, stage.height);
       if (!sampleDiagnostics) return;
       lastDiagnostics = frame.timestampMs;
@@ -296,7 +318,9 @@ export function createFisheyeEffect(resources: ResourceScope) {
       }
       const firstPress = pressLobes[0]?.lobe;
       const curvature = firstPress ? pressMeanCurvature({ x: firstPress[0], y: firstPress[1] }, pressLobes) : null;
-      return { ...warp.diagnostics, 'Audience likes': audienceLikes, 'Live fisheye strength': liveStrength, 'Press mean curvature': curvature, 'Press buckling': visiblePokes ? peakBuckling : null, 'Mouth center magnification (×)': magnification,
+      return { ...warp.diagnostics, 'Frame rate (FPS)': budget.fps, 'Height field resolution': field.resolution,
+        'Render scale (%)': renderScale * 100, 'Height field update (ms)': waveUpdateMs, 'Shader GPU time (ms)': shaderTimer.elapsedMs,
+        'Like boost progress (%)': boost * 100, 'Audience likes': audienceLikes, 'Live fisheye strength': liveStrength, 'Press mean curvature': curvature, 'Press buckling': visiblePokes ? peakBuckling : null, 'Mouth center magnification (×)': magnification,
         'Mouth area mean magnification (×)': regionalCount >= 2 ? regionalSum / regionalCount : null,
         'Fingertip center magnification (× vs. no press)': fingertipMagnification,
         'Pointing hands': contacts.pointing, 'Held pokes': visiblePokes,

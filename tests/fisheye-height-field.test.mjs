@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FISHEYE_PARAMETERS, HEIGHT_FIELD } from '../src/gifts/fisheye/config.ts';
+import { FISHEYE_PARAMETERS, HEIGHT_FIELD, RENDER_BUDGET } from '../src/gifts/fisheye/config.ts';
 import { MirrorHeightField } from '../src/gifts/fisheye/height-field.ts';
 
 const defaults = Object.fromEntries(FISHEYE_PARAMETERS.map(parameter => [parameter.id, parameter.default]));
@@ -52,4 +52,21 @@ test('fixed steps give the same surface across frame splits at maximum stiffness
     assert.deepEqual(batch, split);
     assert.ok(batch.every(height => Number.isFinite(height) && Math.abs(height) < 2));
   }
+});
+
+test('reducing an active grid preserves the press and halves the update rate', () => {
+  const original = new MirrorHeightField();
+  original.press({ x: 0, y: 0 }, 0.25, 0.4);
+  const { reducedResolution, reducedStepMs } = RENDER_BUDGET;
+  const reduced = original.resample(reducedResolution, reducedStepMs);
+  const grid = reduced.advance(0, defaults);
+  assert.equal(grid.length, reducedResolution ** 2);
+  const reducedCenter = (reducedResolution / 2) * (reducedResolution + 1);
+  const initial = grid[reducedCenter];
+  assert.ok(initial < -0.35);
+  assert.equal(grid[0], 0);
+  assert.equal(reduced.advance(stepMs, defaults), null);
+  assert.ok(reduced.advance(stepMs, defaults)[reducedCenter] > initial);
+  for (let i = 0; i < 1500 && reduced.active; i++) reduced.advance(reducedStepMs, defaults);
+  assert.equal(reduced.active, false);
 });

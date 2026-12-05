@@ -12,12 +12,14 @@ export class MirrorHeightField {
   private readonly height: Float32Array<ArrayBuffer>;
   private readonly velocity: Float32Array<ArrayBuffer>;
   private readonly interior: number[];
+  private readonly stepMs: number;
   private accumulatedMs = 0;
   private moving = false;
   private dirty = false;
 
-  constructor(resolution: number = HEIGHT_FIELD.resolution) {
+  constructor(resolution: number = HEIGHT_FIELD.resolution, stepMs: number = HEIGHT_FIELD.stepMs) {
     this.resolution = resolution;
+    this.stepMs = stepMs;
     this.height = new Float32Array(resolution * resolution);
     this.velocity = new Float32Array(this.height.length);
     this.interior = [];
@@ -33,6 +35,28 @@ export class MirrorHeightField {
 
   private coordinate(index: number): number {
     return index * 2 / (this.resolution - 1) - 1;
+  }
+
+  resample(resolution: number, stepMs: number): MirrorHeightField {
+    const next = new MirrorHeightField(resolution, stepMs);
+    if (!this.moving) return next;
+    const ratio = (this.resolution - 1) / (resolution - 1);
+    const sample = (grid: Float32Array, x: number, y: number): number => {
+      const x0 = Math.floor(x), y0 = Math.floor(y);
+      const x1 = Math.min(x0 + 1, this.resolution - 1), y1 = Math.min(y0 + 1, this.resolution - 1);
+      const tx = x - x0, ty = y - y0;
+      const read = (i: number, j: number) => grid[j * this.resolution + i]!;
+      return (read(x0, y0) * (1 - tx) + read(x1, y0) * tx) * (1 - ty) +
+        (read(x0, y1) * (1 - tx) + read(x1, y1) * tx) * ty;
+    };
+    for (const i of next.interior) {
+      const x = (i % resolution) * ratio, y = Math.floor(i / resolution) * ratio;
+      next.height[i] = sample(this.height, x, y);
+      next.velocity[i] = sample(this.velocity, x, y) * stepMs / this.stepMs;
+    }
+    next.accumulatedMs = this.accumulatedMs;
+    next.moving = next.dirty = true;
+    return next;
   }
 
   /** Original-direction glass coordinates. Origin is the mirror center, +X is
@@ -55,7 +79,8 @@ export class MirrorHeightField {
   /** Returns texture data only when a press or a fixed step changed the surface. */
   advance(deltaMs: number, options: WaveParameters): Float32Array<ArrayBuffer> | null {
     if (this.moving) {
-      const { stepMs, maxStepsPerFrame } = HEIGHT_FIELD;
+      const { stepMs } = this;
+      const { maxStepsPerFrame } = HEIGHT_FIELD;
       this.accumulatedMs = Math.min(this.accumulatedMs + deltaMs, stepMs * maxStepsPerFrame);
       while (this.accumulatedMs >= stepMs && this.moving) {
         this.accumulatedMs -= stepMs;

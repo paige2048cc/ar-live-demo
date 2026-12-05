@@ -10,6 +10,8 @@ const primary = ['pokeMagnification', 'pokeMagnificationGrowth', 'pokeFarPalm', 
 const readings = [
   'Fingertip center magnification (× vs. no press)', 'Mouth center magnification (×)',
   'Mouth area mean magnification (×)', 'Audience likes', 'Live fisheye strength', 'Press mean curvature', 'Press buckling', 'Pointing hands', 'Held pokes', 'Held poke strength', 'Poke release times (s)',
+  'Like boost progress (%)', 'Frame rate (FPS)', 'Height field resolution', 'Render scale (%)',
+  'Height field update (ms)', 'Shader GPU time (ms)',
   'Open mouth bulge', 'Left eye bulge', 'Right eye bulge', 'Lip bulge', 'Angry face shrink',
 ];
 
