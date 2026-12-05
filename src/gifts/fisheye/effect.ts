@@ -8,7 +8,7 @@ import { fisheyeAtBoost, fisheyeSlope, likeBoostTarget } from './like-boost.ts';
 import { HandPokes } from './hand-poke.ts';
 import { baseSampleMap, cameraPointInGlass, projectOnBase } from './poke-projection.ts';
 import { MirrorHeightField } from './height-field.ts';
-import { EMPTY_LOBE, glassSample, interiorSamples, locateSample, magnificationAt, pressBuckling, pressDepth, pressMeanCurvature, sampleMagnification, type SurfaceLobe, type SurfacePress } from './surface.ts';
+import { EMPTY_LOBE, glassSample, interiorSamples, locateSample, magnificationAt, pressBuckling, pressDepth, pressFootprintRadius, pressMeanCurvature, sampleMagnification, type SurfaceLobe, type SurfacePress } from './surface.ts';
 import { fragmentShader, vertexShader } from './shader.ts';
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string, resources: ResourceScope) {
@@ -236,7 +236,8 @@ export function createFisheyeEffect(resources: ResourceScope) {
         const loadPoint = { x: state.contactRadius.update(contactRadius, dt, timeConstant), y: 0 };
         const proximity = state.proximity.update(poke.proximity, dt, timeConstant);
         const depth = pressDepth(strength, loadPoint, proximity);
-        const lobe: SurfaceLobe = [center.x, center.y, state.radius.update(radius, dt, timeConstant), depth];
+        const footprint = pressFootprintRadius(state.radius.update(radius, dt, timeConstant), proximity);
+        const lobe: SurfaceLobe = [center.x, center.y, footprint, depth];
         gl.uniform4f(location, ...lobe);
         const axisX = state.axisX.update(direction.x, dt, timeConstant), axisY = state.axisY.update(direction.y, dt, timeConstant);
         const smoothDirectionLength = Math.hypot(axisX, axisY);

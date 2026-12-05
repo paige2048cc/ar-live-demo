@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FISHEYE_PARAMETERS, SURFACE } from '../src/gifts/fisheye/config.ts';
-import { glassSample, interiorSamples, locateSample, magnificationAt, pressBuckling, pressDepth, pressMeanCurvature, pressSurface } from '../src/gifts/fisheye/surface.ts';
+import { glassSample, interiorSamples, locateSample, magnificationAt, pressBuckling, pressDepth, pressFootprintRadius, pressMeanCurvature, pressSurface } from '../src/gifts/fisheye/surface.ts';
 
 const focus = { x: 0, y: 0 };
 const fit = .46;
@@ -19,6 +19,22 @@ test('the clamped height field fixes both height and slope at the rim', () => {
   const outward = pressSurface({x:.97,y:0}, byRim);
   assert.ok(inward.height < outward.height && Math.abs(outward.height) > 0);
   for (const x of [1, 1.01]) assert.deepEqual(pressSurface({x,y:0}, byRim), { height: 0, gradient: { x: 0, y: 0 } });
+});
+
+test('near indentation reaches farther out while the rim remains clamped', () => {
+  const radius = .34;
+  const far = pressFootprintRadius(radius, 0);
+  const middle = pressFootprintRadius(radius, .5);
+  const near = pressFootprintRadius(radius, 1);
+  assert.equal(far, radius);
+  assert.ok(far < middle && middle < near);
+  assert.equal(near, radius * Math.sqrt(SURFACE.nearPressDepthMultiplier));
+
+  const beyondFar = { x: 0, y: .65 };
+  assert.equal(pressSurface(beyondFar, press(0, 0, far, .7)).height, 0);
+  assert.ok(pressSurface(beyondFar, press(0, 0, near, .7)).height < 0);
+  assert.deepEqual(pressSurface({ x: 1, y: 0 }, press(.85, 0, near, .7)),
+    { height: 0, gradient: { x: 0, y: 0 } });
 });
 
 test('the analytic gradient matches numerical derivatives at a noncentral press', () => {

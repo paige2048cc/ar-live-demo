@@ -90,6 +90,18 @@ function edgeSupport(point: Point): number {
   return Math.max(0, Math.min(1, (1 - point.x ** 2 - point.y ** 2) / SURFACE.rimSupportWidth));
 }
 
+function nearPressScale(proximity: number): number {
+  const near = Math.min(1, Math.max(0, proximity));
+  const ramp = near ** 3 * (4 - 3 * near);
+  return 1 + (SURFACE.nearPressDepthMultiplier - 1) * ramp;
+}
+
+export function pressFootprintRadius(radius: number, proximity: number): number {
+  // For a shallow spherical cap, the affected radius scales with the
+  // square root of indentation at fixed curvature.
+  return radius * Math.sqrt(nearPressScale(proximity));
+}
+
 export function pressDepth(strength: number, center: Point = { x: 0, y: 0 }, proximity = 0): number {
   const elasticDepth = SURFACE.pressDepthGain * strength / (SURFACE.pressDepthKnee + strength);
   const t = edgeSupport(center);
@@ -98,9 +110,7 @@ export function pressDepth(strength: number, center: Point = { x: 0, y: 0 }, pro
   // A reversed patch becomes more compliant under additional load. The
   // smooth, bounded term leaves the original light-press response intact.
   const depth = elasticDepth + SURFACE.postInversionCompliance * excess ** 2 / (excess ** 2 + SURFACE.complianceRamp ** 2);
-  const near = Math.min(1, Math.max(0, proximity));
-  const ramp = near ** 3 * (4 - 3 * near);
-  return depth * (1 + (SURFACE.nearPressDepthMultiplier - 1) * ramp);
+  return depth * nearPressScale(proximity);
 }
 
 export function pressBuckling(depth: number, center: Point): number {
