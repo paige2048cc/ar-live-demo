@@ -7,7 +7,7 @@ import { FisheyeExpressions } from './expressions.ts';
 import { HandPokes } from './hand-poke.ts';
 import { baseSampleMap, cameraPointInGlass, projectOnBase } from './poke-projection.ts';
 import { MirrorHeightField } from './height-field.ts';
-import { EMPTY_LOBE, glassSample, interiorSamples, locateSample, magnificationAt, pressRidgeRadius, sampleMagnification, type SurfaceLobe } from './surface.ts';
+import { EMPTY_LOBE, glassSample, interiorSamples, locateSample, magnificationAt, sampleMagnification, type SurfaceLobe } from './surface.ts';
 import { fragmentShader, vertexShader } from './shader.ts';
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string, resources: ResourceScope) {
@@ -179,7 +179,7 @@ export function createFisheyeEffect(resources: ResourceScope) {
         releaseTimes.push(frame.elapsedMs / 1000);
         const state = smoothing.get(release.slot);
         if (state && renderPress) {
-          press({ x: state.x.value, y: state.y.value }, state.radius.value, options.pokeReleaseWaveDepth);
+          press({ x: state.x.value, y: state.y.value }, state.radius.value * HAND_POKE.releaseWaveRadiusRatio, options.pokeReleaseWaveDepth);
         }
         smoothing.delete(release.slot);
       }
@@ -203,7 +203,7 @@ export function createFisheyeEffect(resources: ResourceScope) {
         }
         const dx = tip.x - (joint?.x ?? tip.x), dy = tip.y - (joint?.y ?? tip.y);
         const directionLength = Math.hypot(dx, dy);
-        const radius = pressRidgeRadius(poke.radius);
+        const radius = poke.radius;
         let state = smoothing.get(i);
         const direction = directionLength > radius * HAND_POKE.minProjectedDirection
           ? { x: dx / directionLength, y: dy / directionLength }

@@ -24,13 +24,11 @@ vec2 expressionGradient(vec2 point, vec4 bulge) {
 }
 
 vec2 pressGradient(vec2 point, vec4 press) {
-  vec2 delta = point - press.xy;
-  vec2 oriented = delta + ${SURFACE.pressShear} * delta.yx;
-  float t = dot(delta, oriented) / (press.z * press.z);
-  float coreSquared = ${SURFACE.dentCoreRatio} * ${SURFACE.dentCoreRatio};
-  float core = max(0.0, 1.0 - t / coreSquared);
-  float radialSlope = exp(-t) * (1.0 - t) + 3.0 * ${SURFACE.dentDepth} * core * core / coreSquared;
-  return -2.0 * press.w * ${SURFACE.pressGain} * oriented * radialSlope;
+  // Keep a single convex shoulder, without the old radial sign reversal.
+  float gain = press.w * ${SURFACE.pressGain} / pow(
+    1.0 + pow(press.w / ${SURFACE.pressGainKnee}, ${SURFACE.pressGainCurve.toFixed(1)}),
+    1.0 / ${SURFACE.pressGainCurve.toFixed(1)});
+  return gaussianGradient(point - press.xy, press.z, gain, ${SURFACE.pressShear});
 }
 `;
 
@@ -49,20 +47,11 @@ function gaussianGradient(point: Point, lobe: SurfaceLobe, shear = 0): Point {
   return { x: ux * weight, y: uy * weight };
 }
 
-export function pressRidgeRadius(radius: number): number {
-  return radius * SURFACE.defaultRidgeRadius;
-}
-
 export function pressGradient(point: Point, press: SurfaceLobe): Point {
   const [x, y, radius, strength] = press;
-  const dx = point.x - x, dy = point.y - y;
-  const ux = dx + SURFACE.pressShear * dy, uy = dy + SURFACE.pressShear * dx;
-  const t = (dx * ux + dy * uy) / (radius * radius);
-  const coreSquared = SURFACE.dentCoreRatio ** 2;
-  const core = Math.max(0, 1 - t / coreSquared);
-  const slope = -2 * strength * SURFACE.pressGain *
-    (Math.exp(-t) * (1 - t) + 3 * SURFACE.dentDepth * core * core / coreSquared);
-  return { x: ux * slope, y: uy * slope };
+  const gain = strength * SURFACE.pressGain /
+    (1 + (strength / SURFACE.pressGainKnee) ** SURFACE.pressGainCurve) ** (1 / SURFACE.pressGainCurve);
+  return gaussianGradient(point, [x, y, radius, gain], SURFACE.pressShear);
 }
 
 export function glassSample(point: Point, focus: Point, strength: number, expressions: readonly SurfaceLobe[],

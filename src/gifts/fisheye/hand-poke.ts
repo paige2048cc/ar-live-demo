@@ -85,8 +85,7 @@ function describe(contact: Contact, options: Options): HeldPoke {
     point: contact.point,
     joint: contact.joint,
     radius: options.pokeRadius + proximity * options.pokeRadiusGrowth,
-    strength: Math.min(CONFIG.maxLensStrength,
-      options.pokeMagnification + proximity * options.pokeMagnificationGrowth),
+    strength: options.pokeMagnification + proximity * options.pokeMagnificationGrowth,
   };
 }
 

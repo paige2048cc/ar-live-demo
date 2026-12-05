@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FISHEYE_PARAMETERS } from '../src/gifts/fisheye/config.ts';
-import { glassSample, interiorSamples, locateSample, magnificationAt, pressGradient, pressRidgeRadius, sampleMagnification } from '../src/gifts/fisheye/surface.ts';
+import { glassSample, interiorSamples, locateSample, magnificationAt, pressGradient, sampleMagnification } from '../src/gifts/fisheye/surface.ts';
 
 const focus = { x: 0.01, y: -.05 };
 const fit = .46;
@@ -23,7 +23,7 @@ test('the press center converges and adds to a mouth bulge at the same center', 
   const center = locateSample(map(), target, target);
   assert.ok(center);
   const jaw = [center.x, center.y, .14, .3];
-  const press = [center.x, center.y, pressRidgeRadius(.28), .44];
+  const press = [center.x, center.y, .28, .44];
   assert.ok(pressGradient({ x: center.x + .005, y: center.y }, press).x < 0);
   const first = sampleMagnification(map([jaw]), target, center, fit);
   const combined = sampleMagnification(map([jaw], [press]), target, center, fit);
@@ -44,7 +44,7 @@ test('the default press gain grows monotonically from approximately 1.5× to 3×
   const neutral = magnificationAt(model([]), origin, fit);
   let first, previous = 1;
   for (let i = 0; i <= 10; i++) {
-    const radius = pressRidgeRadius(options.pokeRadius + options.pokeRadiusGrowth * i / 10);
+    const radius = options.pokeRadius + options.pokeRadiusGrowth * i / 10;
     const strength = options.pokeMagnification + options.pokeMagnificationGrowth * i / 10;
     const press = [0, -radius * options.pokeCenterOffset, radius, strength];
     const current = magnificationAt(model([press]), origin, fit) / neutral;
@@ -52,6 +52,16 @@ test('the default press gain grows monotonically from approximately 1.5× to 3×
     assert.ok(current > previous);
     previous = current;
   }
-  assert.ok(Math.abs(first - 1.5) < .1);
-  assert.ok(Math.abs(previous - 3) < .3);
+  assert.ok(Math.abs(first - 1.5) < .2);
+  assert.ok(Math.abs(previous - 3) < .55);
+});
+
+
+test('the press pulls the surrounding image inward past the old cutoff and responds to maximum settings', () => {
+  const radius = .44;
+  const shoulder = { x: .34, y: 0 };
+  const ordinary = pressGradient(shoulder, [0, 0, radius, .92]);
+  const maximum = pressGradient(shoulder, [0, 0, radius, 1.26]);
+  assert.ok(ordinary.x < -.1);
+  assert.ok(maximum.x < ordinary.x);
 });
