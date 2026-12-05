@@ -78,9 +78,11 @@ export class GiftDebugPanel {
         this.controls.push(values => {
           const value = values[parameter.id];
           if (parameter.kind === 'boolean') control.checked = Boolean(value);
-          else {
+          else if (parameter.kind === 'number') {
             control.value = String(value);
             output.value = String(value);
+            const position = (Number(value) - parameter.min) / (parameter.max - parameter.min);
+            control.style.setProperty('--slider-position', `${position * 100}%`);
           }
         });
         control.addEventListener('input', () => {

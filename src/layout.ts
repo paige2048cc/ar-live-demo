@@ -27,16 +27,11 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   root.innerHTML = `
     <header class="page-header">
       <a class="wordmark" href="/" aria-label="AR LIVE home">AR LIVE <span>DEMO</span></a>
-      <span class="header-description">One camera. Two perspectives.</span>
       <button type="button" class="debug-menu" id="debug-menu" aria-label="Debug panel" aria-controls="debug-sidebar" aria-expanded="false">
         <span aria-hidden="true"></span>
       </button>
     </header>
-    <section class="workspace" aria-labelledby="page-title">
-      <aside class="setup"><div class="intro"><h1 id="page-title">LIVE studio</h1>
-        <p>Preview the same scene from both sides of the room.</p></div>
-        <button type="button" class="how-trigger" data-open-how aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button>
-      </aside>
+    <main class="workspace" aria-label="LIVE preview">
       <div class="view-grid">${viewMarkup('audience')}${viewMarkup('host')}</div>
       <aside class="debug-sidebar" id="debug-sidebar" data-hud aria-labelledby="debug-sidebar-title" hidden>
         <section class="debug-camera" data-debug-camera aria-labelledby="debug-camera-title">
@@ -50,9 +45,11 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
           <label class="debug-landmarks"><span>Show landmarks</span><input type="checkbox" role="switch" id="landmarks" checked></label>
         </section>
       </aside>
-    </section>
+    </main>
     <div class="rotate-message" role="status" hidden>Please rotate to portrait</div>
-    <footer class="page-footer">AR LIVE Demo · Camera and tracking stay on your device</footer>
+    <footer class="page-footer"><span>AR LIVE Demo · Camera and tracking stay on your device</span>
+      <button type="button" class="how-trigger" data-open-how aria-label="Help and credits"><span aria-hidden="true">ⓘ</span></button>
+    </footer>
     ${giftPanelMarkup(registry.list())}${howToPlayMarkup()}`;
   function element<T extends HTMLElement>(selector: string): T {
     const node = root.querySelector<T>(selector);

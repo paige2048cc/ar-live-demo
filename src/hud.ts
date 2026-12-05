@@ -132,6 +132,9 @@ export class DebugHud {
       const language = document.createElement('button');
       language.type = 'button';
       language.className = 'debug-button debug-language';
+      const english = document.createElement('span'), chinese = document.createElement('span');
+      english.textContent = 'EN'; chinese.textContent = 'CN';
+      language.append(english, document.createTextNode(' / '), chinese);
       const close = document.createElement('button');
       close.type = 'button';
       close.className = 'debug-button debug-close';
@@ -149,8 +152,8 @@ export class DebugHud {
       const syncLanguage = () => {
         title.textContent = this.t(name);
         container.lang = this.language;
-        language.textContent = this.language === 'en' ? '中文' : 'EN';
-        language.lang = this.language === 'en' ? 'zh-CN' : 'en';
+        english.classList.toggle('is-current', this.language === 'en');
+        chinese.classList.toggle('is-current', this.language === 'zh-CN');
         language.setAttribute('aria-label', this.language === 'en' ? '切换为中文' : 'Switch to English');
         close.setAttribute('aria-label', this.t('Close debug panel'));
         translateBasic(this.language);
