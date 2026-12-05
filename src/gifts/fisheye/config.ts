@@ -123,6 +123,7 @@ export const SURFACE = {
   shellCurvature: 0.70,
   pressDepthGain: 1.9,
   pressDepthKnee: 1.2,
+  nearPressDepthMultiplier: 2,
   postInversionCompliance: 0.36,
   complianceRamp: 0.13,
   bucklingCurvatureRatio: 1.06,

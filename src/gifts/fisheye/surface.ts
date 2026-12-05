@@ -90,14 +90,17 @@ function edgeSupport(point: Point): number {
   return Math.max(0, Math.min(1, (1 - point.x ** 2 - point.y ** 2) / SURFACE.rimSupportWidth));
 }
 
-export function pressDepth(strength: number, center: Point = { x: 0, y: 0 }): number {
+export function pressDepth(strength: number, center: Point = { x: 0, y: 0 }, proximity = 0): number {
   const elasticDepth = SURFACE.pressDepthGain * strength / (SURFACE.pressDepthKnee + strength);
   const t = edgeSupport(center);
   const supportedCurvature = elasticDepth * t * t * (3 - 2 * t) * (1 + SURFACE.crossFingerMetric) / 2;
   const excess = Math.max(0, supportedCurvature - SURFACE.shellCurvature);
   // A reversed patch becomes more compliant under additional load. The
   // smooth, bounded term leaves the original light-press response intact.
-  return elasticDepth + SURFACE.postInversionCompliance * excess ** 2 / (excess ** 2 + SURFACE.complianceRamp ** 2);
+  const depth = elasticDepth + SURFACE.postInversionCompliance * excess ** 2 / (excess ** 2 + SURFACE.complianceRamp ** 2);
+  const near = Math.min(1, Math.max(0, proximity));
+  const ramp = near ** 3 * (4 - 3 * near);
+  return depth * (1 + (SURFACE.nearPressDepthMultiplier - 1) * ramp);
 }
 
 export function pressBuckling(depth: number, center: Point): number {

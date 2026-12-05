@@ -69,7 +69,7 @@ export function createFisheyeEffect(resources: ResourceScope) {
   const pokes = new HandPokes();
   const smoothing = new Map<number, {
     x: CriticalSpring; y: CriticalSpring; tipX: CriticalSpring; tipY: CriticalSpring;
-    radius: CriticalSpring; strength: CriticalSpring; contactRadius: CriticalSpring; axisX: CriticalSpring; axisY: CriticalSpring; direction: Point;
+    radius: CriticalSpring; strength: CriticalSpring; proximity: CriticalSpring; contactRadius: CriticalSpring; axisX: CriticalSpring; axisY: CriticalSpring; direction: Point;
   }>();
   const releaseTimes: number[] = [];
   let lastDiagnostics = -Infinity;
@@ -223,7 +223,7 @@ export function createFisheyeEffect(resources: ResourceScope) {
         if (!state) {
           state = { x: new CriticalSpring(x), y: new CriticalSpring(y), tipX: new CriticalSpring(tip.x),
             tipY: new CriticalSpring(tip.y), radius: new CriticalSpring(radius),
-            strength: new CriticalSpring(poke.strength), contactRadius: new CriticalSpring(contactRadius), axisX: new CriticalSpring(direction.x),
+            strength: new CriticalSpring(poke.strength), proximity: new CriticalSpring(poke.proximity), contactRadius: new CriticalSpring(contactRadius), axisX: new CriticalSpring(direction.x),
             axisY: new CriticalSpring(direction.y), direction };
           smoothing.set(i, state);
         }
@@ -234,7 +234,8 @@ export function createFisheyeEffect(resources: ResourceScope) {
         const limit = Math.max(1, Math.hypot(currentX, currentY) / SURFACE.pressCenterLimit);
         const center = { x: currentX / limit, y: currentY / limit };
         const loadPoint = { x: state.contactRadius.update(contactRadius, dt, timeConstant), y: 0 };
-        const depth = pressDepth(strength, loadPoint);
+        const proximity = state.proximity.update(poke.proximity, dt, timeConstant);
+        const depth = pressDepth(strength, loadPoint, proximity);
         const lobe: SurfaceLobe = [center.x, center.y, state.radius.update(radius, dt, timeConstant), depth];
         gl.uniform4f(location, ...lobe);
         const axisX = state.axisX.update(direction.x, dt, timeConstant), axisY = state.axisY.update(direction.y, dt, timeConstant);

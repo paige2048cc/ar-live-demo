@@ -98,3 +98,16 @@ test('buckling breaks symmetry continuously and is anchored to the contact orien
   assert.ok(pressBuckling(threshold - 1e-5, focus) < 1e-8);
   assert.ok(pressBuckling(threshold + 1e-5, focus) < 1e-7);
 });
+
+test('the near-distance ramp doubles the height-field ceiling without changing the far press', () => {
+  const center = { x: .2, y: -.1 };
+  const baseline = pressDepth(.86, center);
+  assert.equal(pressDepth(.86, center, 0), baseline);
+  assert.equal(pressDepth(.86, center, 1), 2 * baseline);
+  let previous = baseline;
+  for (let step = 1; step <= 20; step++) {
+    const current = pressDepth(.86, center, step / 20);
+    assert.ok(current > previous && current <= 2 * baseline);
+    previous = current;
+  }
+});

@@ -24,6 +24,7 @@ export interface HeldPoke {
   readonly point: Point;
   readonly radius: number;
   readonly strength: number;
+  readonly proximity: number;
   readonly joint: Point;
 }
 
@@ -84,6 +85,7 @@ function describe(contact: Contact, options: Options): HeldPoke {
   return {
     point: contact.point,
     joint: contact.joint,
+    proximity,
     radius: options.pokeRadius + proximity * options.pokeRadiusGrowth,
     strength: options.pokeMagnification + proximity * options.pokeMagnificationGrowth,
   };
