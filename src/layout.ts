@@ -54,7 +54,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     <footer class="page-footer"><span>AR LIVE Demo · Camera and tracking stay on your device</span>
       <button type="button" class="how-trigger" data-open-how aria-label="Help and credits"><span aria-hidden="true">ⓘ</span></button>
     </footer>
-    ${giftPanelMarkup(registry.get('fisheye'))}${howToPlayMarkup()}`;
+    ${giftPanelMarkup(registry.list())}${howToPlayMarkup()}`;
   function element<T extends HTMLElement>(selector: string): T {
     const node = root.querySelector<T>(selector);
     if (!node) throw new Error(`Missing interface element: ${selector}`);
@@ -149,6 +149,8 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
       const chosen = tile.dataset.tile === id;
       tile.classList.toggle('is-selected', chosen);
       tile.querySelector('[data-select-gift]')!.setAttribute('aria-pressed', String(chosen));
+      tile.querySelector<HTMLElement>('.gift-name')!.hidden = chosen;
+      tile.querySelector<HTMLElement>('[data-gift-price]')!.hidden = false;
       tile.querySelector<HTMLButtonElement>('[data-send-gift]')!.hidden = !chosen;
     }
   };

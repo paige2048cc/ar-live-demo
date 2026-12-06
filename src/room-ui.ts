@@ -41,21 +41,9 @@ export function roomMarkup(): string {
     <div data-gift-obstacle="toolbar" class="room-bottom"><label class="comment-placeholder"><input aria-label="Comment placeholder" placeholder="Type..." readonly><button type="button" class="emoji-placeholder" aria-label="Emoji placeholder" aria-disabled="true">${icon('room-icon-emoji-filled',28)}</button></label><span class="tool-placeholder" aria-label="Multi guest placeholder">${icon('room-icon-multi-guest',32)}</span><span class="tool-placeholder" aria-label="Coins placeholder">${icon('room-icon-coin-offer',32)}</span><button type="button" class="gift-trigger" data-open-gifts aria-label="Open audience gifts" aria-haspopup="dialog" aria-controls="gift-dialog">${icon('room-icon-gift-filled',32)}</button><span class="tool-placeholder" aria-label="Share placeholder">${icon('room-icon-share-filled',32)}</span></div>
     </div>`;
 }
-export function giftPanelMarkup(gift: GiftMetadata | undefined): string {
-  return `<dialog class="gift-dialog" id="gift-dialog" aria-labelledby="gift-dialog-title">
-    <section class="gift-sheet">
-      <header class="gift-sheet-header">
-        <h2 id="gift-dialog-title">Gifts</h2>
-        <button type="button" id="close-gifts" aria-label="Close gifts">${icon('room-icon-close',18)}</button>
-      </header>
-      ${gift ? `<div class="gift-tile" data-tile="${gift.id}">
-        <button type="button" class="gift-select" data-select-gift="${gift.id}" aria-label="Select ${gift.name}" aria-pressed="false">
-          <img class="gift-art" src="${gift.icon}" alt="" width="80" height="80">
-          <span class="gift-name">${gift.name}</span>
-          <span class="gift-price">${gift.price === 0 ? 'Free' : `${icon('panel-icon-coin',14)}${gift.price}`}</span>
-        </button>
-        <button type="button" class="gift-send" data-send-gift="${gift.id}" aria-label="Send ${gift.name}" hidden>Send</button>
-      </div>` : ''}
-    </section>
-  </dialog>`;
+const giftPanelOrder = ['fisheye'] as const;
+
+export function giftPanelMarkup(gifts: readonly GiftMetadata[]): string {
+  const visibleGifts = giftPanelOrder.flatMap(id => gifts.filter(gift => gift.id === id));
+  return `<dialog class="gift-dialog" id="gift-dialog" aria-labelledby="gift-dialog-title"><div class="gift-goal" aria-hidden="true">0/30 ${icon('panel-icon-gem',22)}</div><section class="gift-sheet"><header class="gift-rewards"><span class="reward-avatar">${icon('panel-ellipse',30)}<small>0</small></span><span>Send a gift to activate your level and rewards</span><button type="button" id="close-gifts" aria-label="Close gifts">${icon('panel-icon-chevron-right',18)}</button></header><h2 class="sr-only" id="gift-dialog-title">Gifts</h2><div class="gift-grid">${visibleGifts.map(gift=>`<div class="gift-tile" data-tile="${gift.id}"><button type="button" class="gift-select" data-select-gift="${gift.id}" aria-label="Select ${gift.name}" aria-pressed="false"><img class="gift-art" src="${gift.icon}" alt="" width="56" height="56">${gift.isAr ? '<span class="ar-badge">AR</span>' : ''}<span class="gift-name">${gift.name}</span><span class="gift-price" data-gift-price>${gift.interaction ? '<span class="interaction-tag">Interaction</span>' : `${icon('panel-icon-coin',14)}${gift.price}`}</span></button><button class="gift-send" type="button" data-send-gift="${gift.id}" aria-label="Send ${gift.name}" hidden>Send</button></div>`).join('')}</div><footer class="gift-footer"><span class="gift-tab-active">Gifts ${icon('panel-icon-chevron-down',14)}</span><span>Songs</span><span>Interactive</span><button type="button" class="recharge-placeholder" aria-disabled="true" aria-label="Recharge placeholder">${icon('panel-icon-coin',18)}Recharge ${icon('panel-icon-chevron-right',14)}</button></footer><div class="home-indicator" aria-hidden="true"></div></section></dialog>`;
 }
