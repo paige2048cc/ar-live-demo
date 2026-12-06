@@ -285,7 +285,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     return { width: Math.max(1, bounds.width), height: Math.max(1, bounds.height) };
   }
   const views: CanvasView[] = [{ canvas: audience, mirrored: false }];
-  updateDebugPanel(false); setState('idle'); setEntered(false);
+  updateDebugPanel(!mobile.matches); setState('idle'); setEntered(false);
   return { start, stop, views, hudContainers, landmarks, debug: { get checked() { return debugOpen; } }, getViewportSize,
     setGiftStatus(status: GiftStatus): void {
       setAllText('[data-gift-prompt]', status.prompt);
