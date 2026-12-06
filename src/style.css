@@ -154,24 +154,6 @@ h1 { font-size:28px; font-weight:600; margin:0 0 16px; }.intro p { font-size:14p
 
 /* Gift lifecycle prompts live in readable view DOM, never the mirrored canvas. */
 .gift-mode-prompt { position: absolute; z-index: 5; top: calc(var(--room-top) + 110 * var(--u)); left: calc(var(--safe-left) + 12 * var(--u)); right: calc(var(--safe-right) + 12 * var(--u)); display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; background: #161616b3; color: white; font-size: calc(13 * var(--u)); pointer-events: none; }
-.gift-mode-prompt [data-gift-intro-title] { display:none; }
-.gift-mode-prompt[data-fisheye-intro] {
-  top:40%; left:calc(var(--safe-left) + 18 * var(--u)); right:calc(var(--safe-right) + 18 * var(--u));
-  flex-direction:column; align-items:center; gap:calc(8 * var(--u)); padding:0; background:none;
-  text-align:center; text-wrap:balance; animation:fisheye-intro-in 200ms ease-out both;
-}
-.gift-mode-prompt[data-fisheye-intro] [data-gift-prompt] {
-  max-width:100%; font-size:calc(26 * var(--u)); line-height:1.14; font-weight:800;
-  text-shadow:0 1px 4px #171227, 0 0 10px #9cdeff;
-  -webkit-text-stroke:0.35px #2d2359;
-}
-.gift-mode-prompt[data-fisheye-intro] [data-gift-intro-title] {
-  display:block; padding:calc(5 * var(--u)) calc(15 * var(--u)); border:1px solid #d0eaffb0;
-  border-radius:999px; background:#254764e8; color:#fff; font-size:calc(13 * var(--u));
-  box-shadow:0 0 12px #72c8ff55;
-}
-.gift-mode-prompt[data-fisheye-intro] [data-gift-queue]:empty { display:none; }
-@keyframes fisheye-intro-in { from { opacity:0; transform:translateY(6px) scale(.98); } }
 .gift-mode-prompt small { white-space: nowrap; color: #f3d286; }
 
 

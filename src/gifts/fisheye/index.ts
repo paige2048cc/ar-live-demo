@@ -5,7 +5,7 @@ export default defineGift({
   id: 'fisheye',
   name: 'Fisheye Mirror',
   price: 0,
-  icon: '/assets/fisheye/icon.svg',
+  icon: '/assets/fisheye/icon.png',
   isAr: true,
   order: 46,
   prompt: 'Make faces and poke the mirror!',

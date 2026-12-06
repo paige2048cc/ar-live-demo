@@ -12,7 +12,6 @@ import type { PerceptionResult } from './vision.ts';
 import type { CanvasView } from './views.ts';
 
 const GIFT_RECEIPT = { enterMs: 260, holdMs: 3600, exitMs: 240 };
-const FISHEYE_PROMPT_MS = 3200;
 
 export type AppState = 'idle' | 'loading' | 'running' | 'paused' | 'error';
 function viewMarkup(): string {
@@ -102,9 +101,6 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     }
   };
   let commentIndex = 3;
-  let fisheyePromptTimer: number | undefined;
-  let fisheyePromptOpen = false;
-  let fisheyeWasActive = false;
   let noticeTimer: ReturnType<typeof window.setTimeout> | undefined;
   const setAllText = (selector: string, value: string): void => {
     for (const node of root.querySelectorAll<HTMLElement>(selector)) if (node.textContent !== value) node.textContent = value;
@@ -198,11 +194,6 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
       delete notice.dataset.motion;
     }
   };
-  const clearFisheyePrompt = (): void => {
-    window.clearTimeout(fisheyePromptTimer);
-    fisheyePromptOpen = false;
-    for (const prompt of root.querySelectorAll<HTMLElement>('[data-gift-mode][data-fisheye-intro]')) prompt.hidden = true;
-  };
   const unsubscribeGift = events.on('gift:received', gift => {
     window.clearTimeout(noticeTimer);
     const artwork = registry.get(gift.id)?.icon ?? '/assets/icons/room-icon-gift-filled.svg';
@@ -275,7 +266,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     updateCameraControls();
     audience.hidden = !active; loading.hidden = state !== 'loading';
     setAllHidden('[data-placeholder]', active); setAllHidden('[data-paused]', state !== 'paused'); setAllHidden('[data-face-message]', true);
-    if (!active) { taps.reset(); hearts.replaceChildren(); clearNotices(); clearFisheyePrompt(); fisheyeWasActive = false; setAllText('[data-tracking-backend]', 'Tracking off'); }
+    if (!active) { taps.reset(); hearts.replaceChildren(); clearNotices(); setAllText('[data-tracking-backend]', 'Tracking off'); }
     setAllText('[data-session-status]', ({ idle: 'Camera off', loading: 'Connecting', running: 'Camera on', paused: 'Paused', error: 'Preview unavailable' } as const)[state]);
     error.textContent = message; error.hidden = state !== 'error';
     if (state === 'error' && message && !debugOpen) updateDebugPanel(true);
@@ -290,25 +281,12 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     setGiftStatus(status: GiftStatus): void {
       setAllText('[data-gift-prompt]', status.prompt);
       setAllText('[data-gift-queue]', status.waiting ? `${status.waiting} waiting` : '');
-      const fisheye = status.activeId === 'fisheye';
-      const fisheyeActive = fisheye && status.phase === 'active';
-      if (fisheyeActive && !fisheyeWasActive && active) {
-        fisheyePromptOpen = true;
-        fisheyePromptTimer = window.setTimeout(clearFisheyePrompt, FISHEYE_PROMPT_MS);
-      } else if (!fisheyeActive && fisheyeWasActive) {
-        clearFisheyePrompt();
-      }
-      fisheyeWasActive = fisheyeActive;
-      for (const prompt of root.querySelectorAll<HTMLElement>('[data-gift-mode]')) {
-        prompt.toggleAttribute('data-fisheye-intro', fisheye);
-        prompt.hidden = fisheye ? !fisheyePromptOpen : !status.activeId && status.waiting === 0;
-      }
-      setAllText('[data-gift-intro-title]', fisheye ? registry.get('fisheye')?.name ?? '' : '');
+      setAllHidden('[data-gift-mode]', status.activeId === 'fisheye' || !status.activeId && status.waiting === 0);
     },
     getObstacles(stage: Size): readonly ViewObstacles[] {
       return [{ view: 'audience', mirrored: false, space: 'view',
         rects: readObstacleRects(audienceViewport, audienceViewport.querySelectorAll('[data-gift-obstacle]'), stage) }];
     },
     onViewportChange(listener: () => void): () => void { viewportListeners.add(listener); return () => viewportListeners.delete(listener); }, setState, setProgress, setTracking,
-    dispose(): void { closePanel(); closeHow(); clearNotices(); clearFisheyePrompt(); unsubscribeGift(); window.clearInterval(commentsTimer); root.removeEventListener('click', clicked); root.removeEventListener('keydown', handleDebugEscape); root.removeEventListener('debug-panel:language', handleDebugLanguage); root.removeEventListener('debug-panel:close', closeDebugPanel); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); viewportListeners.clear(); } };
+    dispose(): void { closePanel(); closeHow(); clearNotices(); unsubscribeGift(); window.clearInterval(commentsTimer); root.removeEventListener('click', clicked); root.removeEventListener('keydown', handleDebugEscape); root.removeEventListener('debug-panel:language', handleDebugLanguage); root.removeEventListener('debug-panel:close', closeDebugPanel); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); viewportListeners.clear(); } };
 }
