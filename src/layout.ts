@@ -15,14 +15,13 @@ const GIFT_RECEIPT = { enterMs: 260, holdMs: 3600, exitMs: 240 };
 const FISHEYE_PROMPT_MS = 3200;
 
 export type AppState = 'idle' | 'loading' | 'running' | 'paused' | 'error';
-function viewMarkup(role: 'audience' | 'host'): string {
-  const host = role === 'host';
-  return `<figure class="view-card ${role}-view" aria-label="${host ? 'Host' : 'Audience'} view"><div class="view-heading"><h2>${host ? 'Host' : 'Audience'} view</h2><span>${host ? 'Mirrored' : 'Original'}</span></div><div class="phone-frame"><div class="portrait" data-viewport="${role}">
+function viewMarkup(): string {
+  return `<figure class="view-card audience-view" aria-label="Audience view"><div class="view-heading"><h2>Audience view</h2><span>Original</span></div><div class="phone-frame"><div class="portrait" data-viewport="audience">
     <img class="stream-placeholder" src="/assets/media/feed-live-stream.png" alt="" data-placeholder>
-    <canvas id="${role}-view" aria-label="${host ? 'Mirrored host' : 'Non-mirrored audience'} camera preview" hidden></canvas>
+    <canvas id="audience-view" aria-label="Audience camera preview" hidden></canvas>
     <div class="floating-likes" data-floating-likes aria-hidden="true"></div>
     <div class="stream-scrim" aria-hidden="true"></div><div class="phone-status" aria-hidden="true">${icon('room-mobile-status-bar')}</div>
-    ${host ? '' : feedMarkup()}${roomMarkup(host)}
+    ${feedMarkup()}${roomMarkup()}
     <div class="paused-message" data-paused hidden>Preview paused</div><p class="face-message" data-face-message role="status" hidden>No face detected. Look toward the camera.</p>
   </div></div><figcaption><span data-session-status role="status">Camera off</span><span data-tracking-backend>Tracking off</span></figcaption></figure>`;
 }
@@ -37,7 +36,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
       </button>
     </header>
     <main class="workspace" aria-label="LIVE preview">
-      <div class="view-grid">${viewMarkup('audience')}${viewMarkup('host')}</div>
+      <div class="view-grid">${viewMarkup()}</div>
       <aside class="debug-sidebar" id="debug-sidebar" data-hud aria-labelledby="debug-sidebar-title" hidden>
         <section class="debug-camera" data-debug-camera aria-labelledby="debug-camera-title">
           <div class="debug-camera-row">
@@ -66,8 +65,8 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   const debugMenu = element<HTMLButtonElement>('#debug-menu');
   const error = element('#error'), loading = element('#loading-progress');
   const cameraStatus = element('#debug-camera-status');
-  const audience = element<HTMLCanvasElement>('#audience-view'), host = element<HTMLCanvasElement>('#host-view');
-  const hostViewport = element('[data-viewport="host"]'), audienceViewport = element('[data-viewport="audience"]');
+  const audience = element<HTMLCanvasElement>('#audience-view');
+  const audienceViewport = element('[data-viewport="audience"]');
   const hudContainers = [...root.querySelectorAll<HTMLElement>('[data-hud]')];
   const dialog = element<HTMLDialogElement>('#gift-dialog');
   const howDialog = element<HTMLDialogElement>('#how-dialog');
@@ -78,27 +77,26 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     const box = howDialog.getBoundingClientRect();
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closeHow();
   });
-  let active = false, entered = false, giftSource: 'audience' | 'mobile' = 'mobile', selected: string | null = null;
+  let active = false, entered = false, selected: string | null = null;
   let debugOpen = false, debugLanguage: DebugLanguage = 'en', cameraState: AppState = 'idle';
-  let mirrorLikesActive = false, mirrorLikes = 0;
-  const audienceTaps = new TapLikes(), mobileTaps = new TapLikes();
-  const audienceHearts = element<HTMLElement>('[data-viewport="audience"] [data-floating-likes]');
-  const hostHearts = element<HTMLElement>('[data-viewport="host"] [data-floating-likes]');
-  const canLike = () => mirrorLikesActive && active && !document.hidden;
+  let roomLikes = 0;
+  const taps = new TapLikes();
+  const hearts = element('[data-floating-likes]');
+  const likeCount = element('[data-room-likes]');
+  const canLike = () => active && entered && !document.hidden;
   const sendLike = (point: { x: number; y: number }): void => {
+    roomLikes++;
+    likeCount.textContent = String(roomLikes);
+    floatLike(hearts, point, roomLikes);
     events.like();
-    if (!mobile.matches && entered) floatLike(audienceHearts, point, mirrorLikes);
-    floatLike(hostHearts, mobile.matches ? point : { x: 1 - point.x, y: point.y }, mirrorLikes);
   };
   const onPictureTap = (event: MouseEvent): void => {
     if (!canLike() || event.button !== 0 || !(event.target instanceof Element) ||
-        event.target.closest('button, input, a, label, select, textarea, summary')) return;
-    const viewport = mobile.matches ? hostViewport : audienceViewport;
-    if ((!mobile.matches && !entered) || !viewport.contains(event.target)) return;
-    const taps = mobile.matches ? mobileTaps : audienceTaps;
+        event.target.closest('button, input, a, label, select, textarea, summary') ||
+        !audienceViewport.contains(event.target)) return;
     const point = { x: event.clientX, y: event.clientY };
     if (!taps.tap(point, event.timeStamp)) return;
-    const bounds = viewport.getBoundingClientRect();
+    const bounds = audienceViewport.getBoundingClientRect();
     if (bounds.width > 0 && bounds.height > 0) {
       sendLike({ x: (point.x - bounds.left) / bounds.width, y: (point.y - bounds.top) / bounds.height });
     }
@@ -160,10 +158,11 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   const setEntered = (value: boolean): void => {
     const enteredAt = performance.now(), entering = value && !entered;
     entered = value; root.dataset.room = value ? 'live' : 'preview'; closePanel();
+    if (!value) { taps.reset(); hearts.replaceChildren(); }
     if (entering) onRoomEntered?.(enteredAt);
   };
   function positionPanel(): void {
-    const bounds = (mobile.matches ? hostViewport : audienceViewport).getBoundingClientRect();
+    const bounds = audienceViewport.getBoundingClientRect();
     root.style.setProperty('--sheet-left', `${bounds.left}px`);
     root.style.setProperty('--sheet-width', `${bounds.width}px`);
     root.style.setProperty('--sheet-unit', `${bounds.width / 393}px`);
@@ -178,7 +177,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     positionPanel();
     for (const listener of viewportListeners) listener();
   };
-  const observer = new ResizeObserver(viewportChanged); observer.observe(hostViewport);
+  const observer = new ResizeObserver(viewportChanged); observer.observe(audienceViewport);
   const mediaChanged = (): void => { closePanel(); viewportChanged(); };
   mediaChanged(); mobile.addEventListener('change', mediaChanged);
   window.addEventListener('resize', viewportChanged);
@@ -227,20 +226,19 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     const button = event.target.closest<HTMLButtonElement>('button');
     if (!button || !root.contains(button)) return;
     if (button.hasAttribute('data-open-how')) { positionPanel(); if (!howDialog.open) howDialog.showModal(); }
-    if (button.hasAttribute('data-start-camera')) start.click();
-    if (button.hasAttribute('data-end')) stop.click();
-    if (button.hasAttribute('data-enter')) setEntered(true);
+    if (button.hasAttribute('data-enter')) {
+      setEntered(true);
+      if (!active && !start.disabled) start.click();
+    }
     if (button.hasAttribute('data-leave')) setEntered(false);
     if (button.hasAttribute('data-open-gifts')) {
-      giftSource = button.dataset.openGifts === 'audience' ? 'audience' : 'mobile';
       positionPanel(); selectGift(null); root.dataset.gifts = 'open'; if (!dialog.open) dialog.showModal();
     }
-    if (canLike() && (button.dataset.like === 'mobile' && mobile.matches ||
-        button.dataset.like === 'audience' && entered && !mobile.matches)) sendLike({ x: .90, y: .78 });
+    if (canLike() && button.hasAttribute('data-like')) sendLike({ x: .90, y: .78 });
     if (button.dataset.selectGift) selectGift(button.dataset.selectGift);
     const gift = registry.get(button.dataset.sendGift ?? '');
     if (gift && gift.id === selected) {
-      events.receive(gift.id, giftSource);
+      events.receive(gift.id, mobile.matches ? 'mobile' : 'audience');
       closePanel();
     }
   };
@@ -275,33 +273,21 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     start.hidden = active; start.disabled = state === 'loading';
     stop.hidden = !active && state !== 'loading';
     updateCameraControls();
-    audience.hidden = host.hidden = !active; loading.hidden = state !== 'loading';
-    for (const button of root.querySelectorAll<HTMLButtonElement>('[data-start-camera]')) { button.disabled = state === 'loading'; button.textContent = state === 'loading' ? 'Starting…' : state === 'error' ? 'Try again' : 'Tap to go LIVE'; }
-    for (const button of root.querySelectorAll<HTMLButtonElement>('[data-end]')) { button.disabled = !active && state !== 'loading'; button.textContent = state === 'loading' ? 'Cancel' : 'End'; }
-    setAllHidden('[data-camera-guide]', active); setAllHidden('[data-placeholder]', active); setAllHidden('[data-paused]', state !== 'paused'); setAllHidden('[data-face-message]', true);
-    if (!active) { clearNotices(); clearFisheyePrompt(); fisheyeWasActive = false; setAllText('[data-tracking-backend]', 'Tracking off'); }
+    audience.hidden = !active; loading.hidden = state !== 'loading';
+    setAllHidden('[data-placeholder]', active); setAllHidden('[data-paused]', state !== 'paused'); setAllHidden('[data-face-message]', true);
+    if (!active) { taps.reset(); hearts.replaceChildren(); clearNotices(); clearFisheyePrompt(); fisheyeWasActive = false; setAllText('[data-tracking-backend]', 'Tracking off'); }
     setAllText('[data-session-status]', ({ idle: 'Camera off', loading: 'Connecting', running: 'Camera on', paused: 'Paused', error: 'Preview unavailable' } as const)[state]);
     error.textContent = message; error.hidden = state !== 'error';
     if (state === 'error' && message && !debugOpen) updateDebugPanel(true);
   }
   function getViewportSize(): Size {
-    const bounds = hostViewport.getBoundingClientRect();
+    const bounds = audienceViewport.getBoundingClientRect();
     return { width: Math.max(1, bounds.width), height: Math.max(1, bounds.height) };
   }
-  const views: CanvasView[] = [{ canvas: audience, mirrored: false, enabled: () => !mobile.matches }, { canvas: host, mirrored: true }];
+  const views: CanvasView[] = [{ canvas: audience, mirrored: false }];
   updateDebugPanel(false); setState('idle'); setEntered(false);
   return { start, stop, views, hudContainers, landmarks, debug: { get checked() { return debugOpen; } }, getViewportSize,
     setGiftStatus(status: GiftStatus): void {
-      mirrorLikesActive = status.activeId === 'fisheye' &&
-        (status.phase === 'entering' || status.phase === 'active');
-      root.dataset.tapLikes = String(mirrorLikesActive);
-      if (!mirrorLikesActive) {
-        audienceTaps.reset(); mobileTaps.reset();
-        audienceHearts.replaceChildren(); hostHearts.replaceChildren();
-      }
-      mirrorLikes = status.audienceLikes;
-      setAllHidden('[data-like]', !mirrorLikesActive);
-      setAllText('[data-mirror-likes]', String(mirrorLikes));
       setAllText('[data-gift-prompt]', status.prompt);
       setAllText('[data-gift-queue]', status.waiting ? `${status.waiting} waiting` : '');
       const fisheye = status.activeId === 'fisheye';
@@ -320,10 +306,8 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
       setAllText('[data-gift-intro-title]', fisheye ? registry.get('fisheye')?.name ?? '' : '');
     },
     getObstacles(stage: Size): readonly ViewObstacles[] {
-      return ([['host', hostViewport, true], ['audience', audienceViewport, false]] as const)
-        .filter(([view]) => view === 'host' || !mobile.matches)
-        .map(([view, container, mirrored]) => ({view, mirrored, space: 'view' as const,
-          rects: readObstacleRects(container, container.querySelectorAll('[data-gift-obstacle]'), stage)}));
+      return [{ view: 'audience', mirrored: false, space: 'view',
+        rects: readObstacleRects(audienceViewport, audienceViewport.querySelectorAll('[data-gift-obstacle]'), stage) }];
     },
     onViewportChange(listener: () => void): () => void { viewportListeners.add(listener); return () => viewportListeners.delete(listener); }, setState, setProgress, setTracking,
     dispose(): void { closePanel(); closeHow(); clearNotices(); clearFisheyePrompt(); unsubscribeGift(); window.clearInterval(commentsTimer); root.removeEventListener('click', clicked); root.removeEventListener('keydown', handleDebugEscape); root.removeEventListener('debug-panel:language', handleDebugLanguage); root.removeEventListener('debug-panel:close', closeDebugPanel); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); viewportListeners.clear(); } };
