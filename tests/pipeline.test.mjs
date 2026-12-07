@@ -27,17 +27,24 @@ test('one original-direction scene is copied to multiple views, mirroring change
   assert.ok(host.classes.has('is-mirrored')); assert.equal(audience.classes.size, 0);
 });
 
+async function trackingFixture(options = {}, autoSend = true) {
+  const { GiftRegistry } = await import('../src/gifts/registry.ts');
+  const registry = new GiftRegistry([{ id: 'test', name: 'Test', price: 0, icon: '/assets/test.svg', prompt: 'Test',
+    durationMs: 30000, isAr: true, onEnter() {}, onFrame() {}, onExit() {} }]);
+  return mainFixture({ ...options, registry, search: autoSend ? '?gift=test' : '' });
+}
+
 test('main loop skips duplicate video frames, pauses in background, resumes, and stops tracks on exit', async () => {
-  const app = await mainFixture();
+  const app = await trackingFixture();
   assert.equal(app.counts.starts, 0);
   await app.start();
   await app.frame(0); await app.frame(16);
-  assert.equal(app.counts.draws, 1); assert.equal(app.counts.detects, 0);
+  assert.equal(app.counts.draws, 2); assert.equal(app.counts.detects, 0);
   app.video.currentTime = 0.033; await app.frame(32); await app.frame(48);
-  assert.equal(app.counts.draws, 2); assert.equal(app.counts.copies, 4);
+  assert.equal(app.counts.draws, 4); assert.equal(app.counts.copies, 8);
   app.hide(); assert.equal(app.ui.state, 'paused'); assert.equal(app.frames.size, 0);
   await app.show(); assert.equal(app.ui.state, 'running'); assert.equal(app.frames.size, 1);
-  app.advance(100000); assert.equal(app.counts.draws, 2, 'background time is excluded from stall detection');
+  app.advance(100000); assert.equal(app.counts.draws, 5, 'background time is excluded from stall detection');
   app.video.currentTime = 0.067; app.advance(100016);
   assert.equal(app.counts.detects, 2);
   app.window.dispatchEvent(new Event('pagehide'));
@@ -93,14 +100,14 @@ test('permission, missing-device, busy-device and model failures reach the visib
     await app.start(); assert.equal(app.ui.state, 'error');
     assert.equal(app.ui.message, new CameraError(code).message); assert.equal(app.frames.size, 0);
   }
-  const app = await mainFixture({ initError: new VisionError('The hand model could not load or is invalid.') });
+  const app = await trackingFixture({ initError: new VisionError('The hand model could not load or is invalid.') });
   await app.start(); await app.frame(0); await app.frame(16);
   app.video.currentTime = .033; await app.frame(32);
   assert.equal(app.ui.state, 'running'); assert.match(app.ui.tracking.tracking.error, /hand model/); assert.equal(app.counts.stops, 0); app.stop();
 });
 
 test('a stalled foreground camera becomes a retryable error instead of a frozen preview', async () => {
-  const app = await mainFixture(); await app.start(); await app.frame(0); await app.frame(9999);
+  const app = await trackingFixture(); await app.start(); await app.frame(0); await app.frame(9999);
   assert.equal(app.ui.state, 'running'); app.advance(10000);
   assert.equal(app.ui.state, 'error'); assert.match(app.ui.message, /stopped delivering frames/);
   assert.equal(app.counts.stops, 1); assert.equal(app.counts.closed, 1); assert.equal(app.frames.size, 0);
@@ -109,7 +116,7 @@ test('a stalled foreground camera becomes a retryable error instead of a frozen 
 
 test('cleanup exceptions never hide the original error and do not prevent a retry', async () => {
   const options = { detectError: new VisionError('Face tracking could not process this frame.'), closeError: true, clearError: true };
-  const app = await mainFixture(options); await app.start(); await app.frame(0); await app.frame(16); app.video.currentTime = .033; await app.frame(32);
+  const app = await trackingFixture(options); await app.start(); await app.frame(0); await app.frame(16); app.video.currentTime = .033; await app.frame(32);
   assert.equal(app.ui.state, 'error'); assert.match(app.ui.message, /Face tracking could not process/);
   assert.equal(app.counts.stops, 1); assert.equal(app.counts.closed, 1);
   assert.equal(app.counts.warnings, 2); assert.equal(app.counts.resets, 2);
@@ -130,9 +137,9 @@ test('track termination, video errors and failed foreground playback all produce
 
 test('canceling model initialization releases the camera and closes an eventual late pipeline', async () => {
   let release;
-  const app = await mainFixture({ initPromise: new Promise(resolve => { release = resolve; }) });
+  const app = await trackingFixture({ initPromise: new Promise(resolve => { release = resolve; }) });
   await app.start(); assert.equal(app.ui.state, 'running'); await app.frame(0); await app.frame(16);
-  assert.equal(app.counts.draws, 1); assert.equal(app.counts.detects, 0);
+  assert.equal(app.counts.draws, 2); assert.equal(app.counts.detects, 0);
   app.stop(); assert.equal(app.ui.state, 'idle'); assert.equal(app.counts.stops, 1);
   release(app.pipeline); await app.settle();
   assert.equal(app.counts.closed, 1); assert.equal(app.ui.state, 'idle'); assert.equal(app.frames.size, 0);
@@ -172,11 +179,11 @@ test('resizing the container changes the shared crop, buffer and landmark projec
 
 test('page opening prepares resources without camera permission; pending AI never blocks camera frames', async () => {
   let release;
-  const app = await mainFixture({initPromise: new Promise(resolve => {release = resolve;})});
+  const app = await trackingFixture({initPromise: new Promise(resolve => {release = resolve;})});
   assert.equal(app.counts.preloads, 1); assert.equal(app.counts.starts, 0);
   await app.start(); await app.frame(0); await app.frame(16);
   app.video.currentTime = .033; await app.frame(32);
-  assert.equal(app.counts.draws, 2); assert.equal(app.counts.copies, 4);
+  assert.equal(app.counts.draws, 3); assert.equal(app.counts.copies, 6);
   assert.equal(app.counts.detects, 0); assert.equal(app.counts.handLoads, 0);
   release(app.pipeline); await app.settle();
   app.video.currentTime = .067; await app.frame(48);
@@ -185,18 +192,26 @@ test('page opening prepares resources without camera permission; pending AI neve
   app.stop();
 });
 
-test('startup keeps native video visible until the first hand-ready canvas frame', async () => {
-  const app = await mainFixture();
+test('pre-gift preview stays native and starts tracking only after a gift is sent', async () => {
+  const app = await trackingFixture({}, false);
   await app.start();
   assert.equal(app.ui.nativePreview, true);
   await app.frame(0); await app.frame(16);
   app.video.currentTime = .033;
-  await app.frame(32);
+  await app.frame(32); await app.frame(48);
   assert.equal(app.ui.nativePreview, true);
-  await app.frame(48);
+  assert.equal(app.counts.detects, 0);
+  assert.equal(app.counts.handLoads, 0);
+
+  app.giftEvents.receive('test', 'audience');
+  await app.settle();
   app.video.currentTime = .067;
-  await app.frame(64);
+  await app.frame(64); await app.frame(80);
   assert.equal(app.ui.nativePreview, false);
+  app.video.currentTime = .1;
+  await app.frame(96); await app.frame(112);
+  assert.equal(app.counts.detects, 1);
+  assert.equal(app.counts.handLoads, 1);
   app.stop();
 });
 

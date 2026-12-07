@@ -53,12 +53,17 @@ let lastVideoTime = -1;
 let lastFrameAt: number | null = null;
 let preparation: VisionPreload | null = null;
 let faceError: string | null = null;
+let faceRequested = false;
 let handsRequested = false;
 let preparedHand: Promise<Uint8Array> | undefined;
 const deferredTracking = new Set<number>();
 let stageDirty = true;
 let latestPerception: PerceptionResult | null = null;
-const unsubscribeGiftStatus = gifts.onChange(status => { ui.setGiftStatus(status); stageDirty = true; });
+let trackingNeeded = false;
+const unsubscribeGiftStatus = gifts.onChange(status => {
+  if (status.activeId && status.remainingMs > 0 && (status.phase === 'entering' || status.phase === 'active')) trackingNeeded = true;
+  ui.setGiftStatus(status); stageDirty = true;
+});
 function drawGift(timestampMs: number, perception: PerceptionResult): void {
   if (!renderer || !gifts.needsFrame) return;
   gifts.frame(timestampMs, {perception, stage: perception.stage, video, canvas: renderer.canvas,
@@ -149,6 +154,10 @@ function tick(timestampMs: number): void {
           }
           measurement?.mark('cameraVisible');
           measurement?.logReport();
+        }
+        // Keep synchronous model initialization and inference off the pre-gift UI path.
+        if (!faceRequested && trackingNeeded) {
+          faceRequested = true;
           const attempt = pending, currentMeasurement = measurement, assets = prepare(), handModel = preparedHand;
           preparedHand = undefined;
           afterPresentation(() => {
@@ -211,7 +220,7 @@ async function start(): Promise<void> {
   measurement = new StartupMeasurement();
   firstPresented = false; debugGiftTriggered = false;
   const currentMeasurement = measurement;
-  faceError = null; handsRequested = false;
+  faceError = null; trackingNeeded = faceRequested = handsRequested = false;
   const assets = prepare();
   const attempt = new AbortController();
   pending = attempt;
