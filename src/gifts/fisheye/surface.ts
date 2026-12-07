@@ -10,6 +10,18 @@ export interface SurfacePress {
 }
 export type SurfaceMap = (point: Point) => Point;
 
+/** Soft shoulder in physical camera UV space. The derivative at the knee is one. */
+export function boundedCameraUv(value: number, progress: number): number {
+  const width = SURFACE.textureEdgeWidth * Math.max(0, Math.min(1, progress));
+  if (!width) return value;
+  const center = value - .5;
+  const edge = .5 - width;
+  const distance = Math.max(0, Math.abs(center) - edge);
+  if (!distance) return value;
+  const t = distance / width;
+  return .5 + Math.sign(center) * (edge + distance / Math.hypot(1, t));
+}
+
 // Each term is the analytic derivative of a scalar height. The renderer and
 // debug measurement evaluate the same surface in original-direction glass space.
 export const surfaceShader = `

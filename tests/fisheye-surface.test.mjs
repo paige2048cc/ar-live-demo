@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FISHEYE_PARAMETERS, SURFACE } from '../src/gifts/fisheye/config.ts';
-import { glassSample, interiorSamples, locateSample, magnificationAt, pressBuckling, pressDepth, pressFootprintRadius, pressMeanCurvature, pressSurface } from '../src/gifts/fisheye/surface.ts';
+import { boundedCameraUv, glassSample, interiorSamples, locateSample, magnificationAt, pressBuckling, pressDepth, pressFootprintRadius, pressMeanCurvature, pressSurface } from '../src/gifts/fisheye/surface.ts';
 
 const focus = { x: 0, y: 0 };
 const fit = .46;
@@ -126,4 +126,17 @@ test('the near-distance ramp doubles the height-field ceiling without changing t
     assert.ok(current > previous && current <= 2 * baseline);
     previous = current;
   }
+});
+
+test('camera edge sampling compresses continuously and preserves left-to-right order', () => {
+  for (const strength of [.2, 1, 1.08]) {
+    let previous = -1;
+    for (let i = -100; i <= 200; i++) {
+      const uv = boundedCameraUv(i / 100, strength);
+      assert.ok(uv > 0 && uv < 1 && uv > previous);
+      previous = uv;
+    }
+  }
+  assert.equal(boundedCameraUv(.2, 1), .2);
+  assert.equal(boundedCameraUv(.8, 0), .8);
 });

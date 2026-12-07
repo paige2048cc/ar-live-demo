@@ -8,7 +8,7 @@ import { fisheyeAtBoost, fisheyeSlope, likeBoostTarget } from './like-boost.ts';
 import { HandPokes } from './hand-poke.ts';
 import { baseSampleMap, cameraPointInGlass, projectOnBase } from './poke-projection.ts';
 import { MirrorHeightField } from './height-field.ts';
-import { EMPTY_LOBE, glassSample, interiorSamples, locateSample, magnificationAt, pressBuckling, pressDepth, pressFootprintRadius, pressMeanCurvature, sampleMagnification, type SurfaceLobe, type SurfacePress } from './surface.ts';
+import { EMPTY_LOBE, boundedCameraUv, glassSample, interiorSamples, locateSample, magnificationAt, pressBuckling, pressDepth, pressFootprintRadius, pressMeanCurvature, sampleMagnification, type SurfaceLobe, type SurfacePress } from './surface.ts';
 import { RenderBudget, ShaderTimer } from './render-budget.ts';
 import { fragmentShader, vertexShader } from './shader.ts';
 
@@ -171,8 +171,18 @@ export function createFisheyeEffect(resources: ResourceScope) {
       gl.uniform1f(fit, scale);
       const boost = likeBoost.update(likeBoostTarget(audienceLikes, options.likesForMax), frame.deltaMs, options.likeSmoothingMs);
       const { slope: baseSlope, strength: liveStrength } = fisheyeAtBoost(options.strength, options.likePeakStrength, boost);
-      const baseMap = baseSampleMap(barrelFocus, baseSlope);
-      const unboostedMap = boost > 0 ? baseSampleMap(barrelFocus, fisheyeSlope(options.strength)) : baseMap;
+      const uvPerGlassX = inner * source.width / (scale * x * source.sourceWidth);
+      const uvPerGlassY = inner * source.height / (scale * y * source.sourceHeight);
+      const boundSample = (sample: Point, progress: number): Point => ({
+        x: (boundedCameraUv(.5 + sample.x * uvPerGlassX, progress) - .5) / uvPerGlassX,
+        y: (boundedCameraUv(.5 + sample.y * uvPerGlassY, progress) - .5) / uvPerGlassY,
+      });
+      const baseWithBounds = (slope: number) => {
+        const map = baseSampleMap(barrelFocus, slope);
+        return (point: Point) => boundSample(map(point), 1);
+      };
+      const baseMap = baseWithBounds(baseSlope);
+      const unboostedMap = boost > 0 ? baseWithBounds(fisheyeSlope(options.strength)) : baseMap;
       gl.uniform1f(strength, baseSlope);
       gl.uniform1f(progress, blend);
       gl.uniform1f(vignette, options.vignette);
@@ -289,7 +299,7 @@ export function createFisheyeEffect(resources: ResourceScope) {
       const bulges = [warp.jaw, warp.pucker, warp.leftEye, warp.rightEye, warp.angry];
       const mouth = warp.mouthSample;
       const seed = mouth && projectOnBase(mouth, baseMap);
-      const faceMap = (point: Point) => glassSample(point, barrelFocus, baseSlope, bulges, [], scale, blend);
+      const faceMap = (point: Point) => boundSample(glassSample(point, barrelFocus, baseSlope, bulges, [], scale, blend), blend);
       const unpressedMouth = mouth && seed && locateSample(faceMap, mouth, seed);
       const wave = field.active && options.waveRefraction > 0 ? (point: Point): Point => {
         const step = 2 / (field.resolution - 1), k = options.waveRefraction / (2 * step);
@@ -298,7 +308,7 @@ export function createFisheyeEffect(resources: ResourceScope) {
           y: (waveSample({ x: point.x, y: point.y + step }) - waveSample({ x: point.x, y: point.y - step })) * k,
         };
       } : undefined;
-      const totalMap = (point: Point) => glassSample(point, barrelFocus, baseSlope, bulges, pressLobes, scale, blend, wave);
+      const totalMap = (point: Point) => boundSample(glassSample(point, barrelFocus, baseSlope, bulges, pressLobes, scale, blend, wave), blend);
       const magnification = mouth && seed ? sampleMagnification(totalMap, mouth, unpressedMouth ?? seed, scale) : null;
       const mouthSamples = interiorSamples(warp.mouthOutline);
       let regionalSum = 0, regionalCount = 0;
@@ -311,7 +321,7 @@ export function createFisheyeEffect(resources: ResourceScope) {
       let fingertipMagnification: number | null = null;
       if (firstFingertip) {
         const point = firstFingertip;
-        const withoutPress = (at: Point) => glassSample(at, barrelFocus, baseSlope, bulges, [], scale, blend, wave);
+        const withoutPress = (at: Point) => boundSample(glassSample(at, barrelFocus, baseSlope, bulges, [], scale, blend, wave), blend);
         const base = magnificationAt(withoutPress, point, scale);
         const pressed = magnificationAt(totalMap, point, scale);
         if (base !== null && pressed !== null) fingertipMagnification = pressed / base;

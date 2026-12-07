@@ -1,3 +1,4 @@
+import { SURFACE } from './config.ts';
 import { surfaceShader } from './surface.ts';
 
 export const vertexShader = `#version 300 es
@@ -70,6 +71,14 @@ void main() {
   vec2 surfaceSample = mix(glass * uFit, glass + slope, uProgress);
   vec2 mirrorUv = 0.5 + surfaceSample * inner / (uFit * uAspect);
   vec2 cameraUv = uCrop.xy + mirrorUv * uCrop.zw;
+  float edgeWidth = ${SURFACE.textureEdgeWidth} * clamp(uProgress, 0.0, 1.0);
+  if (edgeWidth > 0.0) {
+    vec2 centered = cameraUv - 0.5;
+    float knee = 0.5 - edgeWidth;
+    vec2 outside = max(abs(centered) - knee, 0.0);
+    vec2 t = outside / edgeWidth;
+    cameraUv = 0.5 + sign(centered) * (min(abs(centered), knee) + outside * inversesqrt(1.0 + t * t));
+  }
   vec3 image = texture(uCamera, cameraUv).rgb;
 
   float shade = smoothstep(0.64, 1.0, radius / inner);
