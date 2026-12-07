@@ -12,6 +12,7 @@ import { SceneRenderer } from './render.ts';
 import { ViewPresenter } from './views.ts';
 import { DebugHud } from './hud.ts';
 import { StartupMeasurement } from './metrics.ts';
+import type { WorkerTracking } from './worker-tracking.ts';
 import { createVisionPipeline, preloadHandModel, preloadVisionResources, waitingPerception, VisionError, type VisionPipeline, type VisionPreload } from './vision.ts';
 
 const root = document.querySelector<HTMLElement>('#app');
@@ -48,6 +49,9 @@ let pending: AbortController | null = null;
 let renderer: SceneRenderer | null = null;
 let presenter: ViewPresenter | null = null;
 let vision: VisionPipeline | null = null;
+const workerTrial = new URLSearchParams(window.location.search).get('visionWorker') === '1';
+let workerPending = false;
+let workerVision: WorkerTracking | null = null;
 let animationFrame: number | null = null;
 let lastVideoTime = -1;
 let lastFrameAt: number | null = null;
@@ -96,6 +100,9 @@ function stop(): void {
   pending?.abort();
   pending = null;
   preparedHand = undefined;
+  workerPending = false;
+  workerVision?.close();
+  workerVision = null;
   setNativePreview(false);
   pauseLoop();
   for (const id of deferredTracking) cancelAnimationFrame(id);
@@ -131,7 +138,12 @@ function tick(timestampMs: number): void {
       lastFrameAt = timestampMs;
       if (renderer && presenter) {
         const stage = calculateStage({ width: video.videoWidth, height: video.videoHeight }, ui.getViewportSize());
-        const perception = vision ? vision.detect(video, timestampMs, stage) : waitingPerception(video, timestampMs, measurement ?? undefined, faceError, stage);
+        workerVision?.submit(video, timestampMs, stage);
+        const latest = trackingNeeded ? workerVision?.latest : null;
+        const perception = latest && timestampMs - latest.timestampMs <= 500
+          ? { ...latest, stage }
+          : vision ? vision.detect(video, timestampMs, stage)
+            : waitingPerception(video, timestampMs, measurement ?? undefined, faceError, stage);
         latestPerception = perception; stageDirty = false;
         const crop = renderer.draw(video, ui.getViewportSize(), perception, ui.landmarks.checked);
         const giftNeedsFrame = gifts.needsFrame;
@@ -156,7 +168,7 @@ function tick(timestampMs: number): void {
           measurement?.logReport();
         }
         // Keep synchronous model initialization and inference off the pre-gift UI path.
-        if (!faceRequested && trackingNeeded) {
+        if (!faceRequested && trackingNeeded && !workerPending && !workerVision) {
           faceRequested = true;
           const attempt = pending, currentMeasurement = measurement, assets = prepare(), handModel = preparedHand;
           preparedHand = undefined;
@@ -221,7 +233,7 @@ async function start(): Promise<void> {
   firstPresented = false; debugGiftTriggered = false;
   const currentMeasurement = measurement;
   faceError = null; trackingNeeded = faceRequested = handsRequested = false;
-  const assets = prepare();
+  const assets = workerTrial ? undefined : prepare();
   const attempt = new AbortController();
   pending = attempt;
   setState('loading');
@@ -229,7 +241,24 @@ async function start(): Promise<void> {
     const opened = await startCamera(video, attempt.signal);
     if (attempt.signal.aborted) { stopCamera(video, opened); return; }
     stream = opened;
-    preparedHand = preloadHandModel(assets, attempt.signal, currentMeasurement);
+    if (assets) {
+      preparedHand = preloadHandModel(assets, attempt.signal, currentMeasurement);
+    } else {
+      workerPending = true;
+      const fallback = (error: unknown): void => {
+        if (attempt.signal.aborted) return;
+        console.warn('Worker tracking unavailable; using on-demand tracking.', error);
+        workerVision?.close();
+        workerVision = null;
+        workerPending = false;
+        preparedHand = preloadHandModel(prepare(), attempt.signal, currentMeasurement);
+      };
+      void import('./worker-tracking.ts').then(({ WorkerTracking }) => {
+        if (attempt.signal.aborted) return;
+        workerVision = new WorkerTracking(window.location.search, fallback);
+        workerPending = false;
+      }).catch(fallback);
+    }
     currentMeasurement.mark('cameraReady');
     for (const track of stream.getVideoTracks()) {
       track.addEventListener('ended', () => {
@@ -283,4 +312,4 @@ window.addEventListener('pagehide', () => { stop(); preparation?.dispose(); prep
 if (import.meta.hot) import.meta.hot.dispose(() => { stop(); void gifts.dispose(); unsubscribeGiftStatus(); unsubscribeViewport(); preparation?.dispose(); for (const hud of huds) hud.dispose(); ui.dispose(); });
 const availabilityError = getCameraAvailabilityError();
 if (availabilityError) setState('error', availabilityError.message);
-else prepare();
+else if (!workerTrial) prepare();

@@ -33,13 +33,14 @@ type PreparedAssets = { face: Uint8Array; files: WasmFiles; timings: { stage: St
 
 /** Network preparation only. Never requests camera access or constructs a model. */
 export class VisionPreload {
-  readonly downloadMode: DownloadMode = createDownloadMode();
+  readonly downloadMode: DownloadMode;
   readonly ready: Promise<PreparedAssets>;
   state: 'loading' | 'ready' | 'error' | 'disposed' = 'loading';
   private readonly abort = new AbortController();
   private readonly urls: string[] = [];
 
-  constructor() {
+  constructor(search?: string, moduleWorker = false) {
+    this.downloadMode = createDownloadMode(search);
     const signal = this.abort.signal, started = performance.now();
     const timings: PreparedAssets['timings'] = [];
     const timed = async <T>(stage: StartupStage, operation: () => Promise<T>): Promise<T> => {
@@ -61,10 +62,11 @@ export class VisionPreload {
         signal.throwIfAborted();
         // Give the SDK in-memory copies of the same self-hosted bytes. No second network
         // download is necessary, including with Disable cache/cold mode enabled.
-        const objectUrl = (bytes: Uint8Array, type: string): string => {
-          const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type })); this.urls.push(url); return url;
+        const objectUrl = (bytes: Uint8Array, type: string, suffix = ''): string => {
+          const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>, suffix], { type })); this.urls.push(url); return url;
         };
-        return { ...resolved, wasmLoaderPath: objectUrl(loader, 'application/javascript'), wasmBinaryPath: objectUrl(binary, 'application/wasm') };
+        return { ...resolved, wasmLoaderPath: objectUrl(loader, 'application/javascript',
+          moduleWorker ? '\nexport { ModuleFactory };\n' : ''), wasmBinaryPath: objectUrl(binary, 'application/wasm') };
       })();
       const [face, files] = await Promise.all([facePromise, runtimePromise]);
       signal.throwIfAborted(); this.state = 'ready'; return { face, files, timings, started };
@@ -131,17 +133,21 @@ export class VisionPipeline {
   }
 
   detect(video: HTMLVideoElement, timestampMs: number, stage = calculateStage({ width: video.videoWidth, height: video.videoHeight }, { width: video.videoWidth, height: video.videoHeight })): PerceptionResult {
+    return this.detectSource(video, timestampMs, stage);
+  }
+
+  detectSource(frame: HTMLVideoElement | ImageBitmap, timestampMs: number, stage: Stage): PerceptionResult {
     if (this.closed) throw new VisionError('Tracking has stopped. Start the camera again.');
     if (!Number.isFinite(timestampMs)) throw new VisionError('The video frame timestamp is invalid.');
     const timestamp = Math.max(timestampMs, this.lastTimestampMs + 1); this.lastTimestampMs = timestamp;
     const started = performance.now();
     let result;
-    try { result = this.face.detectForVideo(video, timestamp); }
+    try { result = this.face.detectForVideo(frame, timestamp); }
     catch (error) { throw new VisionError('Face tracking could not process this frame. Stop and start the camera to retry.', error); }
     const faceEnded = performance.now(), faceMs = faceEnded - started;
     const handStarted = performance.now();
     let handResult;
-    try { handResult = this.hand?.detectForVideo(video, timestamp); }
+    try { handResult = this.hand?.detectForVideo(frame, timestamp); }
     catch (error) { throw new VisionError('Hand tracking could not process this frame. Stop and start the camera to retry.', error); }
     const ended = performance.now(), handMs = this.hand ? ended - handStarted : null;
     if (this.firstFace) {
@@ -159,7 +165,7 @@ export class VisionPipeline {
     });
     const faceCount = result.faceLandmarks.length;
     const faceBlendshapes = result.faceBlendshapes.map(({ categories }) => Object.fromEntries(categories.map(({ categoryName, score }) => [categoryName, score])));
-    return { stage, timestampMs: timestamp, startup: this.measurement?.snapshot(), sourceSize: { width: video.videoWidth, height: video.videoHeight },
+    return { stage, timestampMs: timestamp, startup: this.measurement?.snapshot(), sourceSize: { width: stage.crop.sourceWidth, height: stage.crop.sourceHeight },
       faceLandmarks: result.faceLandmarks, faceBlendshapes,
       expressions: this.expressionBaseline.update(faceCount ? faceBlendshapes[0] : undefined, timestamp),
       facialTransformationMatrixes: result.facialTransformationMatrixes.map(matrix => ({ rows: matrix.rows, columns: matrix.columns, data: [...matrix.data] })),
