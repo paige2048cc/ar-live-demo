@@ -51,6 +51,8 @@ let presenter: ViewPresenter | null = null;
 let vision: VisionPipeline | null = null;
 const workerTrial = new URLSearchParams(window.location.search).get('visionWorker') === '1';
 let workerPending = false;
+let workerFailed = false;
+let workerGeneration = 0;
 let workerVision: WorkerTracking | null = null;
 let animationFrame: number | null = null;
 let lastVideoTime = -1;
@@ -78,6 +80,26 @@ function prepare(): VisionPreload {
   if (!preparation || preparation.state === 'error' || preparation.state === 'disposed') preparation = preloadVisionResources();
   return preparation;
 }
+function prepareWorker(): void {
+  if (!workerTrial || workerVision || workerPending || workerFailed) return;
+  workerPending = true;
+  const generation = ++workerGeneration;
+  const fallback = (error: unknown): void => {
+    if (generation !== workerGeneration) return;
+    console.warn('Worker tracking unavailable; using on-demand tracking.', error);
+    workerVision?.close();
+    workerVision = null;
+    workerPending = false;
+    workerFailed = true;
+    const assets = prepare();
+    if (pending && stream) preparedHand = preloadHandModel(assets, pending.signal, measurement ?? undefined);
+  };
+  void import('./worker-tracking.ts').then(({ WorkerTracking }) => {
+    if (generation !== workerGeneration) return;
+    workerVision = new WorkerTracking(window.location.search, fallback);
+    workerPending = false;
+  }).catch(fallback);
+}
 function afterPresentation(action: () => void): void {
   const id = requestAnimationFrame(() => { deferredTracking.delete(id); action(); });
   deferredTracking.add(id);
@@ -100,6 +122,7 @@ function stop(): void {
   pending?.abort();
   pending = null;
   preparedHand = undefined;
+  workerGeneration++;
   workerPending = false;
   workerVision?.close();
   workerVision = null;
@@ -233,7 +256,8 @@ async function start(): Promise<void> {
   firstPresented = false; debugGiftTriggered = false;
   const currentMeasurement = measurement;
   faceError = null; trackingNeeded = faceRequested = handsRequested = false;
-  const assets = workerTrial ? undefined : prepare();
+  if (workerTrial && !workerFailed) prepareWorker();
+  else prepare();
   const attempt = new AbortController();
   pending = attempt;
   setState('loading');
@@ -241,23 +265,8 @@ async function start(): Promise<void> {
     const opened = await startCamera(video, attempt.signal);
     if (attempt.signal.aborted) { stopCamera(video, opened); return; }
     stream = opened;
-    if (assets) {
-      preparedHand = preloadHandModel(assets, attempt.signal, currentMeasurement);
-    } else {
-      workerPending = true;
-      const fallback = (error: unknown): void => {
-        if (attempt.signal.aborted) return;
-        console.warn('Worker tracking unavailable; using on-demand tracking.', error);
-        workerVision?.close();
-        workerVision = null;
-        workerPending = false;
-        preparedHand = preloadHandModel(prepare(), attempt.signal, currentMeasurement);
-      };
-      void import('./worker-tracking.ts').then(({ WorkerTracking }) => {
-        if (attempt.signal.aborted) return;
-        workerVision = new WorkerTracking(window.location.search, fallback);
-        workerPending = false;
-      }).catch(fallback);
+    if (!workerTrial || workerFailed) {
+      preparedHand = preloadHandModel(prepare(), attempt.signal, currentMeasurement);
     }
     currentMeasurement.mark('cameraReady');
     for (const track of stream.getVideoTracks()) {
@@ -312,4 +321,5 @@ window.addEventListener('pagehide', () => { stop(); preparation?.dispose(); prep
 if (import.meta.hot) import.meta.hot.dispose(() => { stop(); void gifts.dispose(); unsubscribeGiftStatus(); unsubscribeViewport(); preparation?.dispose(); for (const hud of huds) hud.dispose(); ui.dispose(); });
 const availabilityError = getCameraAvailabilityError();
 if (availabilityError) setState('error', availabilityError.message);
-else if (!workerTrial) prepare();
+else if (workerTrial) prepareWorker();
+else prepare();
