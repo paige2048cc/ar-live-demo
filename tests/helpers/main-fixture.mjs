@@ -19,14 +19,14 @@ export async function mainFixture(options = {}) {
   const window = Object.assign(new EventTarget(), {location: {search: options.search ?? ''}}), frames = new Map();
   const counts = { starts: 0, stops: 0, draws: 0, copies: 0, detects: 0, closed: 0, warnings: 0, resets: 0, updates: 0, preloads: 0, handLoads: 0 };
   const start = new EventTarget(), stop = new EventTarget(); start.focus = () => {};
-  const ui = { start, stop, views: [{ canvas: {}, mirrored: false }, { canvas: {}, mirrored: true }], hudContainers: [{}, {}], landmarks: { checked: true }, debug: { checked: true },
+  const ui = { start, stop, video, nativePreview: false, setNativePreview(value) { this.nativePreview = value; }, views: [{ canvas: {}, mirrored: false }, { canvas: {}, mirrored: true }], hudContainers: [{}, {}], landmarks: { checked: true }, debug: { checked: true },
     setGiftStatus(status) { this.giftStatus = status; }, getObstacles() { return []; },
     setState(state, message = '') { this.state = state; this.message = message; }, getViewportSize: () => options.viewport ?? ({ width: 390, height: 844 }), onViewportChange(listener) { onViewportChange = listener; return () => {}; }, setProgress() {}, setTracking(result) { this.tracking = result; }, dispose() {} };
   const track = new EventTarget(), stream = { getVideoTracks: () => [track] };
   const pipeline = { detect(input, timestampMs, stage) {
     if (input !== video) throw new Error('Model did not receive the full original video.');
     if (options.detectError) throw options.detectError;
-    counts.detects++; return {timestampMs, stage, sourceSize: {width: 1280, height: 720}};
+    counts.detects++; return {timestampMs, stage, tracking: {face: 'ready', hand: counts.handLoads ? 'ready' : 'waiting'}, sourceSize: {width: 1280, height: 720}};
   }, loadHands: async () => { counts.handLoads++; }, close() { counts.closed++; if (options.closeError) throw new Error('Task close failed'); } };
   let id = 0;
   const context = vm.createContext({ document, window, AbortController, Error, URLSearchParams,
@@ -50,7 +50,7 @@ export async function mainFixture(options = {}) {
       clear() { if (options.clearError) throw new Error('Canvas lost'); } } }),
     './views.ts': mock({ ViewPresenter: class { constructor(views) { this.views = views; } present() { counts.copies += this.views.filter(view => !view.enabled || view.enabled()).length; } clear() {} } }),
     './hud.ts': mock({ DebugHud: class { update() { counts.updates++; } updateGifts() {} reset() { counts.resets++; } pause() {} dispose() {} } }),
-    './vision.ts': mock({ VisionError, preloadHandModel: () => Promise.resolve(new Uint8Array()), preloadVisionResources() { counts.preloads++; return {state: 'ready', dispose() {}}; }, waitingPerception(video, timestampMs, measurement, error, stage) { return {timestampMs, stage, sourceSize: {width: 1280, height: 720}, tracking: {error}}; }, createVisionPipeline: async () => {
+    './vision.ts': mock({ VisionError, preloadHandModel: () => Promise.resolve(new Uint8Array()), preloadVisionResources() { counts.preloads++; return {state: 'ready', dispose() {}}; }, waitingPerception(video, timestampMs, measurement, error, stage) { return {timestampMs, stage, sourceSize: {width: 1280, height: 720}, tracking: {face: error ? 'error' : 'loading', hand: 'waiting', error}}; }, createVisionPipeline: async () => {
       if (options.initError) throw options.initError;
       return options.initPromise ?? pipeline;
     } }),

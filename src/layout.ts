@@ -17,6 +17,7 @@ export type AppState = 'idle' | 'loading' | 'running' | 'paused' | 'error';
 function viewMarkup(): string {
   return `<figure class="view-card audience-view" aria-label="Audience view"><div class="view-heading"><h2>Audience view</h2><span>Original</span></div><div class="phone-frame"><div class="portrait" data-viewport="audience">
     <img class="stream-placeholder" src="/assets/media/feed-live-stream.png" alt="" data-placeholder>
+    <video class="source-video" aria-hidden="true" tabindex="-1"></video>
     <canvas id="audience-view" aria-label="Audience camera preview" hidden></canvas>
     <div class="floating-likes" data-floating-likes aria-hidden="true"></div>
     <div class="stream-scrim" aria-hidden="true"></div><div class="phone-status" aria-hidden="true">${icon('room-mobile-status-bar')}</div>
@@ -64,6 +65,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   const debugMenu = element<HTMLButtonElement>('#debug-menu');
   const error = element('#error'), loading = element('#loading-progress');
   const cameraStatus = element('#debug-camera-status');
+  const video = element<HTMLVideoElement>('.source-video');
   const audience = element<HTMLCanvasElement>('#audience-view');
   const audienceViewport = element('[data-viewport="audience"]');
   const hudContainers = [...root.querySelectorAll<HTMLElement>('[data-hud]')];
@@ -277,7 +279,10 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   }
   const views: CanvasView[] = [{ canvas: audience, mirrored: false }];
   updateDebugPanel(!mobile.matches); setState('idle'); setEntered(false);
-  return { start, stop, views, hudContainers, landmarks, debug: { get checked() { return debugOpen; } }, getViewportSize,
+  return { start, stop, video, views,
+    setNativePreview(visible: boolean): void {
+      audienceViewport.toggleAttribute('data-native-preview', visible);
+    }, hudContainers, landmarks, debug: { get checked() { return debugOpen; } }, getViewportSize,
     setGiftStatus(status: GiftStatus): void {
       setAllText('[data-gift-prompt]', status.prompt);
       setAllText('[data-gift-queue]', status.waiting ? `${status.waiting} waiting` : '');

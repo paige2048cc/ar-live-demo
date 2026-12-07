@@ -185,6 +185,21 @@ test('page opening prepares resources without camera permission; pending AI neve
   app.stop();
 });
 
+test('startup keeps native video visible until the first hand-ready canvas frame', async () => {
+  const app = await mainFixture();
+  await app.start();
+  assert.equal(app.ui.nativePreview, true);
+  await app.frame(0); await app.frame(16);
+  app.video.currentTime = .033;
+  await app.frame(32);
+  assert.equal(app.ui.nativePreview, true);
+  await app.frame(48);
+  app.video.currentTime = .067;
+  await app.frame(64);
+  assert.equal(app.ui.nativePreview, false);
+  app.stop();
+});
+
 test('resize reprojects the cached result without new inference or a new video frame', async () => {
   const app = await mainFixture(); await app.start(); await app.frame(0); await app.frame(16);
   app.video.currentTime = .033; await app.frame(32); await app.frame(48);

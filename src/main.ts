@@ -32,12 +32,15 @@ const gifts = new GiftScheduler(giftRegistry, giftEvents, giftParameters, () => 
 });
 const huds = ui.hudContainers.map((container) => new DebugHud(container, {registry: giftRegistry, parameters: giftParameters, scheduler: gifts}));
 let debugGiftTriggered = false;
-// Keep the full camera input attached for Safari; only the canvas is visible.
-const video = document.createElement('video');
-video.className = 'source-video';
-video.setAttribute('aria-hidden', 'true');
-video.tabIndex = -1;
-root.append(video);
+// Use the same attached video for native preview, tracking and Canvas sampling.
+const { video } = ui;
+let nativePreview = false;
+function setNativePreview(visible: boolean): void {
+  if (nativePreview === visible) return;
+  nativePreview = visible;
+  ui.setNativePreview(visible);
+}
+
 
 let state: AppState = 'idle';
 let stream: MediaStream | null = null;
@@ -88,6 +91,7 @@ function stop(): void {
   pending?.abort();
   pending = null;
   preparedHand = undefined;
+  setNativePreview(false);
   pauseLoop();
   for (const id of deferredTracking) cancelAnimationFrame(id);
   deferredTracking.clear();
@@ -125,8 +129,13 @@ function tick(timestampMs: number): void {
         const perception = vision ? vision.detect(video, timestampMs, stage) : waitingPerception(video, timestampMs, measurement ?? undefined, faceError, stage);
         latestPerception = perception; stageDirty = false;
         const crop = renderer.draw(video, ui.getViewportSize(), perception, ui.landmarks.checked);
+        const giftNeedsFrame = gifts.needsFrame;
         drawGift(timestampMs, perception);
         presenter.present(renderer.canvas); painted = true;
+        if (giftNeedsFrame || perception.tracking.hand === 'ready' ||
+            perception.tracking.face === 'error' || perception.tracking.hand === 'error') {
+          setNativePreview(false);
+        }
         if (!firstPresented) {
           firstPresented = true;
           gifts.setReady(true);
@@ -177,8 +186,10 @@ function tick(timestampMs: number): void {
       const stage = calculateStage(latestPerception.sourceSize, ui.getViewportSize());
       latestPerception = { ...latestPerception, stage };
       const crop = renderer.draw(video, stage, latestPerception, ui.landmarks.checked);
+      const giftNeedsFrame = gifts.needsFrame;
       drawGift(timestampMs, latestPerception);
       presenter.present(renderer.canvas);
+      if (giftNeedsFrame) setNativePreview(false);
       for (const hud of huds) hud.update(latestPerception, crop, ui.debug.checked);
       stageDirty = false;
     }
@@ -217,6 +228,7 @@ async function start(): Promise<void> {
       }, { once: true });
     }
     // Present raw camera frames first. Model initialization starts after that paint.
+    setNativePreview(true);
     renderer ??= new SceneRenderer();
     presenter ??= new ViewPresenter(ui.views);
     lastVideoTime = -1;
