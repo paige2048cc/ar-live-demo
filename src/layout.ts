@@ -167,12 +167,27 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
     root.style.setProperty('--sheet-bottom', `${Math.max(0, window.innerHeight - bounds.bottom)}px`);
     root.style.setProperty('--sheet-max-height', `${bounds.height * .68}px`);
   }
+  function sizeNativeVideo(): void {
+    if (!video.videoWidth || !video.videoHeight) return;
+    const { width, height } = audienceViewport.getBoundingClientRect();
+    if (!width || !height) return;
+    // Size the video element itself to cover the stage. The first native frame
+    // can then fill the viewport even before the browser applies object-fit.
+    const scale = Math.max(width / video.videoWidth, height / video.videoHeight);
+    video.style.width = `${video.videoWidth * scale}px`;
+    video.style.height = `${video.videoHeight * scale}px`;
+  }
+  const nativeVideoResized = (): void => {
+    if (audienceViewport.hasAttribute('data-native-preview')) sizeNativeVideo();
+  };
+  video.addEventListener('resize', nativeVideoResized);
   const viewportListeners = new Set<() => void>();
   const rotateMessage = element('.rotate-message');
   const viewportChanged = (): void => {
     rotateMessage.hidden = !mobile.matches || window.innerWidth <= window.innerHeight;
     if (!rotateMessage.hidden) { closePanel(); closeHow(); }
     positionPanel();
+    nativeVideoResized();
     for (const listener of viewportListeners) listener();
   };
   const observer = new ResizeObserver(viewportChanged); observer.observe(audienceViewport);
@@ -281,6 +296,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   updateDebugPanel(!mobile.matches); setState('idle'); setEntered(false);
   return { start, stop, video, views, get fullscreenView() { return mobile.matches; },
     setNativePreview(visible: boolean): void {
+      if (visible) sizeNativeVideo();
       audienceViewport.toggleAttribute('data-native-preview', visible);
     }, hudContainers, landmarks, debug: { get checked() { return debugOpen; } }, getViewportSize,
     setGiftStatus(status: GiftStatus): void {
@@ -293,5 +309,5 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
         rects: readObstacleRects(audienceViewport, audienceViewport.querySelectorAll('[data-gift-obstacle]'), stage) }];
     },
     onViewportChange(listener: () => void): () => void { viewportListeners.add(listener); return () => viewportListeners.delete(listener); }, setState, setProgress, setTracking,
-    dispose(): void { closePanel(); closeHow(); clearNotices(); unsubscribeGift(); window.clearInterval(commentsTimer); root.removeEventListener('click', clicked); root.removeEventListener('keydown', handleDebugEscape); root.removeEventListener('debug-panel:language', handleDebugLanguage); root.removeEventListener('debug-panel:close', closeDebugPanel); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); viewportListeners.clear(); } };
+    dispose(): void { closePanel(); closeHow(); clearNotices(); unsubscribeGift(); window.clearInterval(commentsTimer); root.removeEventListener('click', clicked); root.removeEventListener('keydown', handleDebugEscape); root.removeEventListener('debug-panel:language', handleDebugLanguage); root.removeEventListener('debug-panel:close', closeDebugPanel); mobile.removeEventListener('change', mediaChanged); window.removeEventListener('resize', viewportChanged); window.removeEventListener('orientationchange', viewportChanged); window.visualViewport?.removeEventListener('resize', viewportChanged); observer.disconnect(); video.removeEventListener('resize', nativeVideoResized); viewportListeners.clear(); } };
 }
