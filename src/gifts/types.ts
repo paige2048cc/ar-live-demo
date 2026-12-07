@@ -20,6 +20,7 @@ export interface GiftFrame {
   readonly perception: PerceptionResult; readonly stage: Stage; readonly bounds: StageBounds;
   readonly obstacles: readonly ViewObstacles[];
   readonly diagnosticsVisible?: boolean;
+  readonly fullscreenView?: boolean;
   /** Full camera frame before crop, debug drawing, or view mirroring. */
   readonly video: HTMLVideoElement;
   /** Draw once into this original-direction stage; never draw text or flip X. */

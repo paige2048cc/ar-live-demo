@@ -69,6 +69,7 @@ export function fisheyeParameter(parameters: Readonly<Record<string, ParameterVa
 export const FISHEYE = {
   durationMs: 30_000,
   radius: 0.479,
+  fullscreenRadius: 0.57,
   background: [0.045, 0.046, 0.055],
   rimColor: [0.92, 0.09, 0.105],
 } as const;

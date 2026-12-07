@@ -279,7 +279,7 @@ export function createCameraLayout(root: HTMLElement, onRoomEntered: ((enteredAt
   }
   const views: CanvasView[] = [{ canvas: audience, mirrored: false }];
   updateDebugPanel(!mobile.matches); setState('idle'); setEntered(false);
-  return { start, stop, video, views,
+  return { start, stop, video, views, get fullscreenView() { return mobile.matches; },
     setNativePreview(visible: boolean): void {
       audienceViewport.toggleAttribute('data-native-preview', visible);
     }, hudContainers, landmarks, debug: { get checked() { return debugOpen; } }, getViewportSize,

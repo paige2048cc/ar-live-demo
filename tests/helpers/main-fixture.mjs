@@ -19,7 +19,7 @@ export async function mainFixture(options = {}) {
   const window = Object.assign(new EventTarget(), {location: {search: options.search ?? ''}}), frames = new Map();
   const counts = { starts: 0, stops: 0, draws: 0, copies: 0, detects: 0, closed: 0, warnings: 0, resets: 0, updates: 0, preloads: 0, handLoads: 0 };
   const start = new EventTarget(), stop = new EventTarget(); start.focus = () => {};
-  const ui = { start, stop, video, nativePreview: false, setNativePreview(value) { this.nativePreview = value; }, views: [{ canvas: {}, mirrored: false }, { canvas: {}, mirrored: true }], hudContainers: [{}, {}], landmarks: { checked: true }, debug: { checked: true },
+  const ui = { start, stop, video, fullscreenView: false, nativePreview: false, setNativePreview(value) { this.nativePreview = value; }, views: [{ canvas: {}, mirrored: false }, { canvas: {}, mirrored: true }], hudContainers: [{}, {}], landmarks: { checked: true }, debug: { checked: true },
     setGiftStatus(status) { this.giftStatus = status; }, getObstacles() { return []; },
     setState(state, message = '') { this.state = state; this.message = message; }, getViewportSize: () => options.viewport ?? ({ width: 390, height: 844 }), onViewportChange(listener) { onViewportChange = listener; return () => {}; }, setProgress() {}, setTracking(result) { this.tracking = result; }, dispose() {} };
   const track = new EventTarget(), stream = { getVideoTracks: () => [track] };

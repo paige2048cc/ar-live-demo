@@ -58,7 +58,7 @@ export function createFisheyeEffect(resources: ResourceScope) {
   const waveRefraction = uniform('uWaveRefraction');
   gl.uniform1i(uniform('uCamera'), 0);
   gl.uniform1i(uniform('uHeight'), 1);
-  gl.uniform1f(uniform('uRadius'), FISHEYE.radius);
+  const mirrorRadius = uniform('uRadius');
   gl.uniform3f(uniform('uBackground'), ...FISHEYE.background);
   gl.uniform3f(uniform('uRimColor'), ...FISHEYE.rimColor);
 
@@ -157,7 +157,8 @@ export function createFisheyeEffect(resources: ResourceScope) {
 
       const shortest = Math.min(stage.width, stage.height);
       const x = stage.width / shortest, y = stage.height / shortest;
-      const inner = FISHEYE.radius * (1 - options.rimWidth);
+      const outer = frame.fullscreenView ? FISHEYE.fullscreenRadius : FISHEYE.radius;
+      const inner = outer * (1 - options.rimWidth);
       const scale = cameraFit(inner, { x, y }, source, options.framingPadding);
       const focusX = (faceX - 0.5) * x * scale / inner;
       const focusY = (faceY - 0.5) * y * scale / inner;
@@ -167,7 +168,8 @@ export function createFisheyeEffect(resources: ResourceScope) {
         source.width / source.sourceWidth, source.height / source.sourceHeight);
       const barrelFocus = { x: focusX / focusScale, y: focusY / focusScale };
       gl.uniform2f(focus, barrelFocus.x, barrelFocus.y);
-      gl.uniform1f(rim, FISHEYE.radius * options.rimWidth);
+      gl.uniform1f(mirrorRadius, outer);
+      gl.uniform1f(rim, outer * options.rimWidth);
       gl.uniform1f(fit, scale);
       const boost = likeBoost.update(likeBoostTarget(audienceLikes, options.likesForMax), frame.deltaMs, options.likeSmoothingMs);
       const { slope: baseSlope, strength: liveStrength } = fisheyeAtBoost(options.strength, options.likePeakStrength, boost);
