@@ -1,4 +1,4 @@
-import type { Point } from '../../shared/stage.ts';
+import type { CropRegion, Point } from '../../shared/stage.ts';
 import { SURFACE } from './config.ts';
 
 export type SurfaceLobe = readonly [x: number, y: number, radius: number, strength: number];
@@ -9,6 +9,15 @@ export interface SurfacePress {
   readonly buckling: number;
 }
 export type SurfaceMap = (point: Point) => Point;
+
+/** Fit the mirror to the available camera pixels using one scale on both axes. */
+export function cameraFit(inner: number, aspect: Point, crop: CropRegion, padding: number): number {
+  const nominal = inner / (Math.hypot(aspect.x, aspect.y) * .5 * (1 + padding));
+  const sourceSpan = Math.max(crop.width / (aspect.x * crop.sourceWidth),
+    crop.height / (aspect.y * crop.sourceHeight));
+  // Keep the undeformed rim inside the camera texture before adding local warps.
+  return Math.max(nominal, inner * sourceSpan / SURFACE.textureRimLimit);
+}
 
 /** Soft shoulder in physical camera UV space. The derivative at the knee is one. */
 export function boundedCameraUv(value: number, progress: number): number {

@@ -8,7 +8,7 @@ import { fisheyeAtBoost, fisheyeSlope, likeBoostTarget } from './like-boost.ts';
 import { HandPokes } from './hand-poke.ts';
 import { baseSampleMap, cameraPointInGlass, projectOnBase } from './poke-projection.ts';
 import { MirrorHeightField } from './height-field.ts';
-import { EMPTY_LOBE, boundedCameraUv, glassSample, interiorSamples, locateSample, magnificationAt, pressBuckling, pressDepth, pressFootprintRadius, pressMeanCurvature, sampleMagnification, type SurfaceLobe, type SurfacePress } from './surface.ts';
+import { EMPTY_LOBE, boundedCameraUv, cameraFit, glassSample, interiorSamples, locateSample, magnificationAt, pressBuckling, pressDepth, pressFootprintRadius, pressMeanCurvature, sampleMagnification, type SurfaceLobe, type SurfacePress } from './surface.ts';
 import { RenderBudget, ShaderTimer } from './render-budget.ts';
 import { fragmentShader, vertexShader } from './shader.ts';
 
@@ -158,7 +158,7 @@ export function createFisheyeEffect(resources: ResourceScope) {
       const shortest = Math.min(stage.width, stage.height);
       const x = stage.width / shortest, y = stage.height / shortest;
       const inner = FISHEYE.radius * (1 - options.rimWidth);
-      const scale = inner / (Math.hypot(x, y) * 0.5 * (1 + options.framingPadding));
+      const scale = cameraFit(inner, { x, y }, source, options.framingPadding);
       const focusX = (faceX - 0.5) * x * scale / inner;
       const focusY = (faceY - 0.5) * y * scale / inner;
       const focusScale = Math.max(1, Math.hypot(focusX, focusY) / 0.45);

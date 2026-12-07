@@ -128,6 +128,7 @@ export const HAND_POKE = {
 
 export const SURFACE = {
   textureEdgeWidth: 0.12,
+  textureRimLimit: 0.45,
   baseTilt: 0.42,
   maxBaseSlope: 0.72,
   expressionGain: 0.65,

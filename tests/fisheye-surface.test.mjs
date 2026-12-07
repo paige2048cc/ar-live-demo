@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { calculateStage } from '../src/shared/stage.ts';
 import { FISHEYE_PARAMETERS, SURFACE } from '../src/gifts/fisheye/config.ts';
-import { boundedCameraUv, glassSample, interiorSamples, locateSample, magnificationAt, pressBuckling, pressDepth, pressFootprintRadius, pressMeanCurvature, pressSurface } from '../src/gifts/fisheye/surface.ts';
+import { boundedCameraUv, cameraFit, glassSample, interiorSamples, locateSample, magnificationAt, pressBuckling, pressDepth, pressFootprintRadius, pressMeanCurvature, pressSurface } from '../src/gifts/fisheye/surface.ts';
 
 const focus = { x: 0, y: 0 };
 const fit = .46;
@@ -139,4 +140,23 @@ test('camera edge sampling compresses continuously and preserves left-to-right o
   }
   assert.equal(boundedCameraUv(.2, 1), .2);
   assert.equal(boundedCameraUv(.8, 0), .8);
+});
+
+test('framing reserves camera pixels at the rim across mobile and desktop crop ratios', () => {
+  for (const source of [{width:1280,height:720}, {width:720,height:1280}]) {
+    for (const viewport of [{width:390,height:844}, {width:640,height:640}, {width:844,height:390}]) {
+      const {crop} = calculateStage(source, viewport);
+      const shortest = Math.min(viewport.width, viewport.height);
+      const aspect = {x:viewport.width / shortest, y:viewport.height / shortest};
+      const inner = .44;
+      const scale = cameraFit(inner, aspect, crop, .05);
+      const xSpan = inner * crop.width / (scale * aspect.x * crop.sourceWidth);
+      const ySpan = inner * crop.height / (scale * aspect.y * crop.sourceHeight);
+      assert.ok(Math.max(xSpan, ySpan) <= SURFACE.textureRimLimit + 1e-12);
+      for (const span of [xSpan, ySpan]) {
+        const at = r => boundedCameraUv(.5 + span * r, 1);
+        assert.ok((at(1) - at(.99)) / (.01 * span) > .6);
+      }
+    }
+  }
 });
