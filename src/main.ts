@@ -12,7 +12,7 @@ import { SceneRenderer } from './render.ts';
 import { ViewPresenter } from './views.ts';
 import { DebugHud } from './hud.ts';
 import { StartupMeasurement } from './metrics.ts';
-import { createVisionPipeline, preloadVisionResources, waitingPerception, VisionError, type VisionPipeline, type VisionPreload } from './vision.ts';
+import { createVisionPipeline, preloadHandModel, preloadVisionResources, waitingPerception, VisionError, type VisionPipeline, type VisionPreload } from './vision.ts';
 
 const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('Application container is missing.');
@@ -51,6 +51,7 @@ let lastFrameAt: number | null = null;
 let preparation: VisionPreload | null = null;
 let faceError: string | null = null;
 let handsRequested = false;
+let preparedHand: Promise<Uint8Array> | undefined;
 const deferredTracking = new Set<number>();
 let stageDirty = true;
 let latestPerception: PerceptionResult | null = null;
@@ -86,6 +87,7 @@ function stop(): void {
   measurement?.finish('canceled');
   pending?.abort();
   pending = null;
+  preparedHand = undefined;
   pauseLoop();
   for (const id of deferredTracking) cancelAnimationFrame(id);
   deferredTracking.clear();
@@ -138,12 +140,13 @@ function tick(timestampMs: number): void {
           }
           measurement?.mark('cameraVisible');
           measurement?.logReport();
-          const attempt = pending, currentMeasurement = measurement, assets = prepare();
+          const attempt = pending, currentMeasurement = measurement, assets = prepare(), handModel = preparedHand;
+          preparedHand = undefined;
           afterPresentation(() => {
             if (!attempt || attempt.signal.aborted) return;
             void createVisionPipeline(attempt.signal, message => {
               if (!attempt.signal.aborted) ui.setProgress(message);
-            }, currentMeasurement ?? undefined, assets).then(pipeline => {
+            }, currentMeasurement ?? undefined, assets, handModel).then(pipeline => {
               if (attempt.signal.aborted) { pipeline.close(); return; }
               vision = pipeline;
             }).catch(error => {
@@ -198,7 +201,7 @@ async function start(): Promise<void> {
   firstPresented = false; debugGiftTriggered = false;
   const currentMeasurement = measurement;
   faceError = null; handsRequested = false;
-  prepare();
+  const assets = prepare();
   const attempt = new AbortController();
   pending = attempt;
   setState('loading');
@@ -206,6 +209,7 @@ async function start(): Promise<void> {
     const opened = await startCamera(video, attempt.signal);
     if (attempt.signal.aborted) { stopCamera(video, opened); return; }
     stream = opened;
+    preparedHand = preloadHandModel(assets, attempt.signal, currentMeasurement);
     currentMeasurement.mark('cameraReady');
     for (const track of stream.getVideoTracks()) {
       track.addEventListener('ended', () => {

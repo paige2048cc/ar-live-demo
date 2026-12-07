@@ -50,7 +50,7 @@ export async function mainFixture(options = {}) {
       clear() { if (options.clearError) throw new Error('Canvas lost'); } } }),
     './views.ts': mock({ ViewPresenter: class { constructor(views) { this.views = views; } present() { counts.copies += this.views.filter(view => !view.enabled || view.enabled()).length; } clear() {} } }),
     './hud.ts': mock({ DebugHud: class { update() { counts.updates++; } updateGifts() {} reset() { counts.resets++; } pause() {} dispose() {} } }),
-    './vision.ts': mock({ VisionError, preloadVisionResources() { counts.preloads++; return {state: 'ready', dispose() {}}; }, waitingPerception(video, timestampMs, measurement, error, stage) { return {timestampMs, stage, sourceSize: {width: 1280, height: 720}, tracking: {error}}; }, createVisionPipeline: async () => {
+    './vision.ts': mock({ VisionError, preloadHandModel: () => Promise.resolve(new Uint8Array()), preloadVisionResources() { counts.preloads++; return {state: 'ready', dispose() {}}; }, waitingPerception(video, timestampMs, measurement, error, stage) { return {timestampMs, stage, sourceSize: {width: 1280, height: 720}, tracking: {error}}; }, createVisionPipeline: async () => {
       if (options.initError) throw options.initError;
       return options.initPromise ?? pipeline;
     } }),

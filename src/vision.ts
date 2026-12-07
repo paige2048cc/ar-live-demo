@@ -192,8 +192,24 @@ function queuedInitialization<T>(signal: AbortSignal, operation: (signal: AbortS
   return result.finally(() => { clearTimeout(timeout); signal.removeEventListener('abort', abort); });
 }
 
-/** Resolves with FACE ONLY. Hand download/initialization requires a later loadHands call. */
-export async function createVisionPipeline(signal: AbortSignal, progress: ProgressListener, measurement?: StartupMeasurement, prepared?: VisionPreload): Promise<VisionPipeline> {
+/** Start the network request while face tracking is being initialized. */
+export function preloadHandModel(preload: VisionPreload, signal: AbortSignal, measurement?: StartupMeasurement): Promise<Uint8Array> {
+  const started = performance.now();
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal.aborted) abort();
+  else signal.addEventListener('abort', abort, { once: true });
+  const timeout = setTimeout(abort, VISION_LOAD_TIMEOUT_MS);
+  const result = loadModel(coldResourceUrl(ASSET_PATHS.handModel, measurement?.downloadMode ?? preload.downloadMode), 'hand', controller.signal)
+    .then(buffer => { measurement?.record('handDownload', started); return buffer; })
+    .finally(() => { clearTimeout(timeout); signal.removeEventListener('abort', abort); });
+  // The download may fail before the hand loader can subscribe.
+  void result.catch(() => {});
+  return result;
+}
+
+/** Resolves with face tracking; hand task initialization remains a later stage. */
+export async function createVisionPipeline(signal: AbortSignal, progress: ProgressListener, measurement?: StartupMeasurement, prepared?: VisionPreload, preparedHand?: Promise<Uint8Array>): Promise<VisionPipeline> {
   if (signal.aborted) throw new DOMException('Tracking initialization canceled.', 'AbortError');
   if (awaitingRuntimeRecovery) throw new VisionError('The vision runtime is still resetting. Reload this page before trying again.');
   const preload = prepared ?? preloadVisionResources();
@@ -211,9 +227,14 @@ export async function createVisionPipeline(signal: AbortSignal, progress: Progre
       return new VisionPipeline(face.task, null, { face: face.delegate, hand: null }, measurement,
         (handSignal, handProgress) => queuedInitialization(handSignal, async innerSignal => {
           handProgress('Downloading the hand model…');
-          const downloadStarted = performance.now();
-          const buffer = await loadModel(coldResourceUrl(ASSET_PATHS.handModel, measurement?.downloadMode ?? preload.downloadMode), 'hand', innerSignal);
-          measurement?.record('handDownload', downloadStarted); innerSignal.throwIfAborted();
+          const download = () => preloadHandModel(preload, innerSignal, measurement);
+          const prefetched = preparedHand;
+          preparedHand = undefined;
+          const buffer = await (prefetched ? prefetched.catch(() => {
+            innerSignal.throwIfAborted();
+            return download();
+          }) : download());
+          innerSignal.throwIfAborted();
           const { HandLandmarker } = await import('@mediapipe/tasks-vision');
           const handOptions = (delegate: Delegate): HandLandmarkerOptions => ({ baseOptions: { modelAssetBuffer: buffer, delegate }, runningMode: 'VIDEO', numHands: 2 });
           const handStarted = performance.now();

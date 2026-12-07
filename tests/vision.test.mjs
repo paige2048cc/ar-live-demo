@@ -70,8 +70,8 @@ async function loaderFixture(createTask, fetchModel = async () => ({ ok: true, a
   const cropModule = module(await import('../src/crop.ts'));
   const expressionsModule = module(await import('../src/shared/expressions.ts'));
   await entry.link(name => name === './shared/expressions.ts' ? expressionsModule : name === './crop.ts' ? cropModule : name === './download-mode.ts' ? modeModule : config); await entry.evaluate();
-  const begin = (signal, measurement) => entry.namespace.createVisionPipeline(signal, text => progress.push(text), measurement);
-  return { begin, create: async (signal, measurement) => { const pipeline = await begin(signal, measurement); try { await pipeline.loadHands(signal, text => progress.push(text)); return pipeline; } catch (error) { pipeline.close(); throw error; } },
+  const begin = (signal, measurement, preload, hand) => entry.namespace.createVisionPipeline(signal, text => progress.push(text), measurement, preload, hand);
+  return { begin, preload: entry.namespace.preloadVisionResources, preloadHand: entry.namespace.preloadHandModel, create: async (signal, measurement) => { const pipeline = await begin(signal, measurement); try { await pipeline.loadHands(signal, text => progress.push(text)); return pipeline; } catch (error) { pipeline.close(); throw error; } },
     progress, options, paths, filesets, expire: () => { for (const callback of [...timers.values()]) callback(); } };
 }
 
@@ -216,6 +216,27 @@ test('page preload downloads only face and versioned runtime; hands start after 
   pipeline.close();
 });
 
+
+test('camera-start prefetch downloads hands before face finishes and reuses those bytes', async () => {
+  const body = () => ({ ok: true, arrayBuffer: async () => Uint8Array.from([0, 0, 0x50, 0x4b, 3, 4, 0, 0]).buffer });
+  let finishFace;
+  const fixture = await loaderFixture(() => ({ close() {} }), async path => path.includes('face_landmarker')
+    ? new Promise(resolve => { finishFace = resolve; }) : body());
+  const signal = new AbortController().signal;
+  const preload = fixture.preload();
+  const hand = fixture.preloadHand(preload, signal);
+  const loading = fixture.begin(signal, undefined, preload, hand);
+  await hand;
+  assert.ok(fixture.paths.includes('/models/hand_landmarker.task'));
+  assert.equal(fixture.options.length, 0);
+  finishFace(body());
+  const pipeline = await loading;
+  await pipeline.loadHands(signal, () => {});
+  assert.equal(fixture.paths.filter(path => path.includes('hand_landmarker')).length, 1);
+  assert.equal(pipeline.delegates.hand, 'GPU');
+  pipeline.close();
+  preload.dispose();
+});
 
 test('measurement records downloads and initialization without changing fetch policy or task order', async () => {
   const stages = [], kinds = [], requests = [];
